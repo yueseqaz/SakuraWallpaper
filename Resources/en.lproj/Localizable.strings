@@ -52,6 +52,7 @@
 "ui.recursiveEnabled" = "recursive";
 "ui.recursiveDisabled" = "current folder only";
 "ui.madeBy" = "Made with %@ by sakura";
+"ui.madeBy.love" = "love";
 
 // Onboarding
 "onboarding.step1.title" = "Step 1: Pick Your Wallpaper";
@@ -70,6 +71,11 @@
 "onboarding.notNow" = "Not Now";
 
 // Menu
+"menu.edit" = "Edit";
+"menu.cut" = "Cut";
+"menu.copy" = "Copy";
+"menu.paste" = "Paste";
+"menu.selectAll" = "Select All";
 "menu.open" = "Open SakuraWallpaper";
 "menu.status" = "Status: %@";
 "menu.status.perScreen" = "Per-Screen Rotation";
@@ -107,23 +113,23 @@
 "about.title" = "About SakuraWallpaper";
 "about.version" = "Version %@";
 "about.versionAndBuild" = "Version %@ (%@)";
-"about.systemInfo" = "Desktop \U2022 macOS %@ \U2022 %@";
+"about.systemInfo" = "macOS %@ (%@)";
 "about.description" = "A focused wallpaper companion for macOS";
 "about.capabilitiesTitle" = "Designed for every desktop";
 "about.formatsTitle" = "Supported Formats";
 "about.feature.displays.title" = "Multi-display";
 "about.feature.displays.detail" = "Independent per screen";
-"about.feature.rotation.title" = "Folder rotation";
+"about.feature.rotation.title" = "Wallpaper rotation";
 "about.feature.rotation.detail" = "Timed or shuffled";
 "about.feature.sync.title" = "Desktop sync";
 "about.feature.sync.detail" = "Consistent system wallpaper";
 "about.feature.battery.title" = "Battery aware";
 "about.feature.battery.detail" = "Pauses when power is low";
-"about.footer" = "Open source · Made by sakura";
+"about.footer" = "Made by sakura";
 "about.openGitHub" = "View on GitHub";
 
 "ui.syncScreens" = "Link Screens";
-"ui.syncScreens.tooltip" = "When checked, this screen shares its wallpaper, folder, and rotation settings with all other linked screens.";
+"ui.syncScreens.tooltip" = "Linked displays share a wallpaper list and rotation settings.";
 "ui.newScreenPolicy" = "New Screen Policy";
 "ui.newScreenPolicy.inheritSyncGroup" = "Inherit Sync Group";
 "ui.newScreenPolicy.blank" = "Start Blank";
@@ -139,3 +145,85 @@
 "ui.gif" = "GIF";
 "ui.browseFolder" = "Browse Folder";
 "ui.hideFolderBrowser" = "Hide Browser";
+
+// Wallpaper studio
+"studio.displays" = "Displays";
+"studio.builtInDisplay" = "Built-in Display";
+"studio.oneFile" = "1 wallpaper";
+"studio.wallpaper" = "Wallpaper";
+"studio.preferences" = "Preferences";
+"studio.addWallpapers" = "Add Wallpapers";
+"studio.wallpaperList" = "Wallpaper List";
+"studio.removeFromList" = "Remove from List";
+"studio.wallpaperOptions" = "Wallpaper Options";
+"studio.empty" = "No wallpaper selected";
+"studio.expand" = "Enlarge Preview";
+"studio.close" = "Close";
+"studio.previewUnavailable" = "Preview unavailable";
+"studio.fileUnavailable" = "File unavailable";
+"studio.fit" = "Wallpaper Fit";
+"studio.fill" = "Fill Screen";
+"studio.previous" = "Previous Wallpaper";
+"studio.pauseRotation" = "Pause Rotation";
+"studio.resumeRotation" = "Resume Rotation";
+"studio.rotationSettings" = "Rotation Settings";
+"studio.rotating" = "Rotating";
+"studio.shuffling" = "Shuffling";
+"studio.rotationPaused" = "Rotation paused";
+"studio.playing" = "Playing";
+"studio.everyMinutes" = "Every %d min";
+"studio.fileCount" = "%d wallpapers";
+"studio.linkDisplay" = "Link Display";
+"studio.unlinkDisplay" = "Unlink Display";
+"studio.linked" = "Linked";
+"studio.launchAtLogin" = "Launch at Login";
+"studio.pauseWhenInvisible" = "Pause when desktop is hidden";
+"studio.syncDesktop" = "Sync still wallpaper with macOS";
+"studio.newDisplay" = "New Displays";
+
+// Online wallpapers
+"online.title" = "Online Wallpapers";
+"online.back" = "Previous Page";
+"online.reload" = "Reload Page";
+"online.return" = "Return to Wallpaper List";
+"online.loading" = "Loading site";
+"online.loadFailed" = "Couldn’t load this site";
+"online.addSite" = "Add Website";
+"online.siteAddress" = "Website address";
+"online.invalidAddress" = "Enter a valid HTTPS website address, such as example.com.";
+"online.add" = "Add";
+"online.removeSite" = "Remove Website";
+"online.downloadLocation" = "Online Wallpaper Downloads";
+"online.chooseFolder" = "Choose Folder";
+"online.downloading" = "Downloading wallpaper…";
+"online.saving" = "Saving wallpaper…";
+"online.added" = "Added to the wallpaper list";
+"online.saved" = "Saved but not added to the list";
+"online.apply" = "Set as Wallpaper";
+"online.unsupportedFile" = "Unsupported or invalid wallpaper file";
+"online.downloadFailed" = "Couldn’t download this wallpaper";
+"online.fileTooLarge" = "Wallpaper exceeds the 256 MB limit";
+"online.cannotSave" = "Couldn’t save to the download folder";
+"online.saveImage" = "Save an Image from This Page";
+"online.pickImage" = "Click the image you want to save.";
+"online.noSavableImage" = "No downloadable image at that spot.";
+
+// Featured wallpapers
+"featured.title" = "Featured Wallpapers";
+"featured.all" = "All";
+"featured.loading" = "Loading featured wallpapers";
+"featured.empty" = "No featured wallpapers yet";
+"featured.unavailable" = "Couldn’t load featured wallpapers";
+"featured.cached" = "Couldn’t refresh. Showing the saved catalog.";
+"featured.download" = "Download Wallpaper";
+"featured.downloadItem" = "Download %@";
+
+// Updates
+"update.check" = "Check for Updates";
+"update.available" = "Update Available";
+"update.available.message" = "A newer version is available: %@ → %@.";
+"update.openRelease" = "View Release";
+"update.upToDate" = "You’re Up to Date";
+"update.upToDate.message" = "SakuraWallpaper %@ is the latest version.";
+"update.failed" = "Update Check Failed";
+"update.failed.message" = "Couldn’t check GitHub Releases right now. Please try again later.";

@@ -18,15 +18,15 @@ Sakura first.
 
 - Set videos (MP4, MOV, GIF) or images (PNG, JPG, HEIC, WebP) as desktop wallpaper
 - **System Desktop Sync**: Images are applied directly as the system desktop picture; videos sync the currently playing frame to the system desktop on wallpaper changes and lock/screen saver start
-- **Rotation Mode**: Select a folder to automatically cycle through wallpapers
-- **Per-Screen Independent Rotation**: Each display can keep its own folder path, playlist, interval, and shuffle state
-- **Synchronized Linking**: Link screens together to mathematically guarantee their rotation timers switch wallpapers at the exact same millisecond
-- **Dual-Preview Mode**: Live playback of the current wallpaper directly within the settings window, alongside an interactive thumbnail grid for folder contents
+- **Wallpaper List**: Add one or more files, preview them in a thumbnail grid, and rotate through the list automatically
+- **Online Wallpapers**: Browse 哲风壁纸 and add your own HTTPS wallpaper sites. Download wallpapers into the selected display’s list.
+- **Per-Screen Independent Rotation**: Each display can save its own wallpaper list, interval, and shuffle setting
+- **Synchronized Linking**: Linked displays share a wallpaper list and switch wallpapers together
 - **Mission Control Resilience**: Wallpapers seamlessly span across all virtual spaces and instantly recover during monitor reattachments
 - **Low Battery Auto Pause**: Automatically pauses wallpaper playback when battery level is at or below 20% and not charging
 - Multi-display support with robust monitor detection
 - Video wallpaper with automatic loop playback
-- Recent wallpapers history for quick switching (Supports folders)
+- Recent wallpapers for quick switching
 - Launch at login support
 - Manual Pause/Resume control
 - Bilingual interface (English / Chinese)
@@ -74,15 +74,23 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 
 ## Usage
 
-1. **Drag** a wallpaper file/folder into the preview area, or **click the preview area** to choose in Finder
-2. Use the **Interval** stepper to set how often the wallpaper changes (in Rotation Mode)
-3. Enable **Shuffle** for randomized order
-4. Toggle **Battery Saver** to optimize energy usage while working in other apps or when the screen is off
-5. Use the screen dropdown to switch displays (prioritizes built-in displays first)
-6. Enable **Link Screens** to synchronize the current display's configuration and rotation timing with other linked screens
-7. Click **Stop Wallpaper** to clear the current screen's wallpaper
-8. Select a **New Screen Policy** to determine how newly connected monitors should behave (e.g., Inherit Sync Group)
-9. Right-click the status bar icon for quick controls
+1. Select a display in the sidebar, then click **Add Wallpapers** below the preview. Choose one or more files, or drag them onto the preview.
+2. Click a thumbnail to apply that wallpaper. To take it out of the list without deleting the file, right-click it and choose **Remove from List**.
+3. With two or more wallpapers, use **Rotation Settings** to adjust the interval, turn on **Shuffle**, or disable rotation.
+4. Click the link icon at the right of a display row to share a wallpaper list and rotation settings.
+5. Open **Preferences** to set battery-saving behavior, language, or how new displays are configured.
+
+Existing single-wallpaper and folder configurations are migrated to a saved list when available. The list does not watch folders for new files.
+
+### Online Wallpapers
+
+Select a display and open **Online Wallpapers** in the sidebar. Click **+** to add an HTTPS wallpaper site; entering `example.com` automatically supplies the HTTPS scheme. Added sites are remembered and open in their own tabs without an address bar. Right-click a custom tab to remove it. Use the site’s download controls, or click **Save an Image from This Page** in the toolbar and then click an image the page is already showing. This saves the displayed rendition, which may be a preview rather than the original. Site sign-in requirements and download limits still apply.
+
+Downloaded media is saved to the folder selected in **Preferences → Online Wallpaper Downloads** and added to the display’s list without switching the current wallpaper. Click **Set as Wallpaper** or select its thumbnail to apply it. The default folder is `~/Library/Application Support/SakuraWallpaper/Online Wallpapers`.
+
+### Featured Wallpapers
+
+Open **Featured Wallpapers** in the sidebar and browse the project’s collection by tag. Downloads go to the same folder and are added to the selected display’s list without changing its wallpaper. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
 
 ### System Desktop Sync Behavior
 
@@ -102,10 +110,10 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 - **Pause** - Submenu with `All Screens` and per-screen pause/resume actions
 - **Battery Saver** - Enable low-battery auto pause (<=20% and not charging)
 - **Next Wallpaper** - Includes `All Screens` plus per-screen next actions (shortcut `n` applies to all screens)
-- **Clear Wallpaper** - Reset and remove current selection
-- **Recent** - Quick switch to previous wallpapers or folders
-- **Language** - Switch between English and Chinese
-- **Clear History** - Clear wallpaper history
+- **Recent** - Apply a previously used file without replacing the wallpaper list
+- **Check for Updates** - Check GitHub Releases from the top-right button in the main window
+
+Language is now managed in **Preferences**.
 
 ## Fix "App is Damaged" Error
 

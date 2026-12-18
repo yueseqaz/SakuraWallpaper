@@ -80,6 +80,8 @@ public class SettingsManager {
     private let newScreenPolicyKey       = "sakurawallpaper_new_screen_policy"
     private let appearanceModeKey        = "sakurawallpaper_appearance_mode"
     private let originalDesktopRecordsKey = "sakurawallpaper_original_desktop_records"
+    private let onlineWallpaperDirectoryKey = "sakurawallpaper_online_wallpaper_directory"
+    private let onlineWallpaperSitesKey = "sakurawallpaper_online_wallpaper_sites"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -221,6 +223,26 @@ public class SettingsManager {
             return defaults.bool(forKey: syncDesktopWallpaperKey)
         }
         set { defaults.set(newValue, forKey: syncDesktopWallpaperKey) }
+    }
+
+    var customOnlineWallpaperSites: [OnlineWallpaperSite] {
+        get {
+            let addresses = defaults.stringArray(forKey: onlineWallpaperSitesKey) ?? []
+            var seen = Set<URL>([OnlineWallpaperSite.hao.home])
+            return addresses.compactMap(OnlineWallpaperSite.userSite).filter { seen.insert($0.home).inserted }
+        }
+        set { defaults.set(newValue.map { $0.home.absoluteString }, forKey: onlineWallpaperSitesKey) }
+    }
+
+    var onlineWallpaperDirectory: URL {
+        get {
+            if let path = defaults.string(forKey: onlineWallpaperDirectoryKey), path.hasPrefix("/") {
+                return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+            }
+            return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+                "Library/Application Support/SakuraWallpaper/Online Wallpapers", isDirectory: true)
+        }
+        set { defaults.set(newValue.standardizedFileURL.path, forKey: onlineWallpaperDirectoryKey) }
     }
 
     var wallpaperHistory: [String] {

@@ -24,6 +24,52 @@ final class ScreenConfigTests: XCTestCase {
         super.tearDown()
     }
 
+    func testWallpaperListRoundTripsInOrderWithBookmarksAndSelection() {
+        var config = Screen_Config.default
+        config.wallpaperList = [
+            WallpaperListEntry(path: "/tmp/one.jpg", bookmark: Data([1, 2, 3])),
+            WallpaperListEntry(path: "/tmp/two.mov"),
+        ]
+        config.wallpaperPath = "/tmp/two.mov"
+        settings.setScreenConfig(config, for: "screen_1")
+
+        let restored = SettingsManager(defaults: defaults).screenConfig(for: "screen_1")
+        XCTAssertEqual(restored, config)
+        XCTAssertTrue(restored.hasSavedWallpaper)
+    }
+
+    func testLegacyWallpaperAndExplicitlyEmptyListAreDistinct() throws {
+        let decoder = JSONDecoder()
+        let legacy = try decoder.decode(Screen_Config.self, from: Data(#"{"wallpaper_path":"/tmp/old.jpg"}"#.utf8))
+        XCTAssertNil(legacy.wallpaperList)
+        XCTAssertTrue(legacy.hasSavedWallpaper)
+
+        var cleared = legacy
+        cleared.wallpaperPath = nil
+        cleared.wallpaperList = []
+        let restored = try decoder.decode(Screen_Config.self, from: JSONEncoder().encode(cleared))
+        XCTAssertEqual(restored.wallpaperList, [])
+        XCTAssertFalse(restored.hasSavedWallpaper)
+    }
+
+    func testDownloadedListCanPersistWithoutAnActiveWallpaper() {
+        var config = Screen_Config.default
+        let entry = WallpaperListEntry(path: "/tmp/download.jpg")
+        config.wallpaperList = [entry]
+        settings.setScreenConfig(config, for: "screen_1")
+
+        let restored = SettingsManager(defaults: defaults).screenConfig(for: "screen_1")
+        XCTAssertEqual(restored.wallpaperList, [entry])
+        XCTAssertNil(restored.wallpaperPath)
+        XCTAssertTrue(restored.hasSavedWallpaper)
+    }
+
+    func testOnlineDownloadDirectoryPersists() {
+        let selected = URL(fileURLWithPath: "/tmp/Wallpapers/Online", isDirectory: true)
+        settings.onlineWallpaperDirectory = selected
+        XCTAssertEqual(SettingsManager(defaults: defaults).onlineWallpaperDirectory, selected.standardizedFileURL)
+    }
+
     // MARK: - Test 1: Default config field values
 
     func testDefaultConfigFieldValues() {

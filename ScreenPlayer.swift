@@ -5,9 +5,12 @@ import AVFoundation
 class ScreenPlayer {
     var window: NSWindow?
     private var avPlayer: AVPlayer?
+    // AVPlayerLooper keeps the next item queued before the current item ends.
+    // Seeking the same item from AVPlayerItemDidPlayToEndTime leaves a visible
+    // decoder gap at every seam, especially for keyframe-heavy 4K clips.
+    private var playerLooper: AVPlayerLooper?
     private var playerLayer: AVPlayerLayer?
     private var imageView: NSImageView?
-    private var endObserver: Any?
     private let screen: NSScreen
     private var fileURL: URL
     private var fitMode: WallpaperFitMode
@@ -65,8 +68,8 @@ class ScreenPlayer {
 
     private func clearContent() {
         avPlayer?.pause()
-        if let obs = endObserver { NotificationCenter.default.removeObserver(obs) }
-        endObserver = nil
+        playerLooper?.disableLooping()
+        playerLooper = nil
         playerLayer?.removeFromSuperlayer()
         playerLayer = nil
         avPlayer = nil
@@ -116,8 +119,20 @@ class ScreenPlayer {
     }
 
     private func setupVideoPlayer() {
-        let item = AVPlayerItem(asset: AVURLAsset(url: fileURL))
-        avPlayer = AVPlayer(playerItem: item)
+        let asset = AVURLAsset(url: fileURL)
+        let item = AVPlayerItem(asset: asset)
+        let queuePlayer = AVQueuePlayer()
+        queuePlayer.actionAtItemEnd = .advance
+        // Bound the loop to the picture rather than a longer audio track. A
+        // muted clip with trailing audio otherwise holds its last video frame
+        // before the next iteration starts.
+        let loopRange = Self.videoLoopRange(for: asset)
+        playerLooper = AVPlayerLooper(
+            player: queuePlayer,
+            templateItem: item,
+            timeRange: loopRange
+        )
+        avPlayer = queuePlayer
         avPlayer?.isMuted = true
         avPlayer?.volume = 0
         avPlayer?.automaticallyWaitsToMinimizeStalling = false
@@ -132,17 +147,24 @@ class ScreenPlayer {
             contentView.layer = playerLayer
         }
 
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
-            self?.avPlayer?.seek(to: .zero)
-            self?.avPlayer?.play()
-        }
-
         window?.orderBack(nil)
         avPlayer?.play()
+    }
+
+    /// Returns the video track's time range when it is available. AVPlayerLooper
+    /// otherwise uses the whole item, which can include an audio-only tail.
+    /// Local wallpaper files expose this metadata synchronously; invalid media
+    /// falls back to the looper's default whole-item range.
+    private static func videoLoopRange(for asset: AVAsset) -> CMTimeRange {
+        guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+            return .invalid
+        }
+        let range = videoTrack.timeRange
+        guard range.isValid, range.start.isNumeric, range.duration.isNumeric,
+              range.duration > .zero else {
+            return .invalid
+        }
+        return range
     }
 
     private func setupImageView(animated: Bool) {
@@ -226,8 +248,8 @@ class ScreenPlayer {
 
     func restartPlayer() {
         avPlayer?.pause()
-        if let obs = endObserver { NotificationCenter.default.removeObserver(obs) }
-        endObserver = nil
+        playerLooper?.disableLooping()
+        playerLooper = nil
         playerLayer?.removeFromSuperlayer()
         playerLayer = nil
         avPlayer = nil
@@ -238,8 +260,8 @@ class ScreenPlayer {
 
     func cleanup() {
         avPlayer?.pause()
-        if let obs = endObserver { NotificationCenter.default.removeObserver(obs) }
-        endObserver = nil
+        playerLooper?.disableLooping()
+        playerLooper = nil
         playerLayer?.removeFromSuperlayer()
         playerLayer = nil
         avPlayer = nil

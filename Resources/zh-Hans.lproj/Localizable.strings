@@ -52,6 +52,7 @@
 "ui.recursiveEnabled" = "递归扫描";
 "ui.recursiveDisabled" = "仅当前文件夹";
 "ui.madeBy" = "由 sakura 用 %@ 制作";
+"ui.madeBy.love" = "爱";
 
 // Onboarding
 "onboarding.step1.title" = "第 1 步：选择壁纸";
@@ -70,6 +71,11 @@
 "onboarding.notNow" = "暂不开启";
 
 // Menu
+"menu.edit" = "编辑";
+"menu.cut" = "剪切";
+"menu.copy" = "复制";
+"menu.paste" = "粘贴";
+"menu.selectAll" = "全选";
 "menu.open" = "打开 SakuraWallpaper";
 "menu.status" = "状态: %@";
 "menu.status.perScreen" = "分屏轮播";
@@ -107,23 +113,23 @@
 "about.title" = "关于樱花壁纸";
 "about.version" = "版本 %@";
 "about.versionAndBuild" = "版本 %@ (%@)";
-"about.systemInfo" = "桌面端 \U2022 macOS %@ \U2022 %@";
+"about.systemInfo" = "macOS %@ (%@)";
 "about.description" = "专注、轻量的 macOS 壁纸伴侣";
 "about.capabilitiesTitle" = "为每一块桌面而设计";
 "about.formatsTitle" = "支持格式";
 "about.feature.displays.title" = "多显示器";
 "about.feature.displays.detail" = "每块屏幕独立设置";
-"about.feature.rotation.title" = "文件夹轮播";
+"about.feature.rotation.title" = "壁纸轮播";
 "about.feature.rotation.detail" = "定时切换或随机播放";
 "about.feature.sync.title" = "桌面同步";
 "about.feature.sync.detail" = "保持系统壁纸一致";
 "about.feature.battery.title" = "电量感知";
 "about.feature.battery.detail" = "低电量时自动暂停";
-"about.footer" = "开源 · sakura 制作";
+"about.footer" = "由 sakura 制作";
 "about.openGitHub" = "在 GitHub 查看";
 
 "ui.syncScreens" = "联动屏幕";
-"ui.syncScreens.tooltip" = "勾选后，此屏幕将与所有已联动屏幕共享壁纸、文件夹和轮播设置。";
+"ui.syncScreens.tooltip" = "联动的显示器共享壁纸列表和轮播设置。";
 "ui.newScreenPolicy" = "新屏策略";
 "ui.newScreenPolicy.inheritSyncGroup" = "继承同步组";
 "ui.newScreenPolicy.blank" = "空白启动";
@@ -139,3 +145,85 @@
 "ui.gif" = "GIF";
 "ui.browseFolder" = "浏览当前文件夹";
 "ui.hideFolderBrowser" = "收起浏览区";
+
+// Wallpaper studio
+"studio.displays" = "显示器";
+"studio.builtInDisplay" = "内建显示器";
+"studio.oneFile" = "1 张";
+"studio.wallpaper" = "壁纸";
+"studio.preferences" = "偏好设置";
+"studio.addWallpapers" = "添加壁纸";
+"studio.wallpaperList" = "壁纸列表";
+"studio.removeFromList" = "从列表移除";
+"studio.wallpaperOptions" = "壁纸选项";
+"studio.empty" = "未设置壁纸";
+"studio.expand" = "放大预览";
+"studio.close" = "关闭";
+"studio.previewUnavailable" = "无法预览";
+"studio.fileUnavailable" = "文件不可访问";
+"studio.fit" = "壁纸显示方式";
+"studio.fill" = "填充屏幕";
+"studio.previous" = "上一张壁纸";
+"studio.pauseRotation" = "暂停轮播";
+"studio.resumeRotation" = "继续轮播";
+"studio.rotationSettings" = "轮播设置";
+"studio.rotating" = "轮播中";
+"studio.shuffling" = "随机轮播中";
+"studio.rotationPaused" = "轮播已暂停";
+"studio.playing" = "播放中";
+"studio.everyMinutes" = "每 %d 分钟";
+"studio.fileCount" = "%d 张";
+"studio.linkDisplay" = "联动此显示器";
+"studio.unlinkDisplay" = "取消联动";
+"studio.linked" = "已联动";
+"studio.launchAtLogin" = "登录时启动";
+"studio.pauseWhenInvisible" = "桌面不可见时暂停";
+"studio.syncDesktop" = "同步静态壁纸到锁屏和桌面";
+"studio.newDisplay" = "新接入的显示器";
+
+// 在线壁纸
+"online.title" = "在线壁纸";
+"online.back" = "返回上一页";
+"online.reload" = "重新加载";
+"online.return" = "返回壁纸列表";
+"online.loading" = "正在加载网站";
+"online.loadFailed" = "无法加载此网站";
+"online.addSite" = "添加网站";
+"online.siteAddress" = "网站地址";
+"online.invalidAddress" = "请输入有效的 HTTPS 网址，例如 example.com。";
+"online.add" = "添加";
+"online.removeSite" = "移除网站";
+"online.downloadLocation" = "在线壁纸下载位置";
+"online.chooseFolder" = "选择文件夹";
+"online.downloading" = "正在下载壁纸…";
+"online.saving" = "正在保存壁纸…";
+"online.added" = "已加入壁纸列表";
+"online.saved" = "已保存文件，未加入列表";
+"online.apply" = "设为壁纸";
+"online.unsupportedFile" = "壁纸文件无效或格式不受支持";
+"online.downloadFailed" = "无法下载此壁纸";
+"online.fileTooLarge" = "壁纸超过 256 MB 限制";
+"online.cannotSave" = "无法保存到下载位置";
+"online.saveImage" = "保存网页图片";
+"online.pickImage" = "点击网页上要保存的图片。";
+"online.noSavableImage" = "这里没有可保存的图片。";
+
+// 精选壁纸
+"featured.title" = "精选壁纸";
+"featured.all" = "全部";
+"featured.loading" = "正在加载精选壁纸";
+"featured.empty" = "暂无精选壁纸";
+"featured.unavailable" = "无法加载精选壁纸";
+"featured.cached" = "刷新失败，正在显示上次保存的目录。";
+"featured.download" = "下载壁纸";
+"featured.downloadItem" = "下载 %@";
+
+// 更新
+"update.check" = "检查更新";
+"update.available" = "发现新版本";
+"update.available.message" = "有更新版本可用：%@ → %@。";
+"update.openRelease" = "查看发行版";
+"update.upToDate" = "已是最新版本";
+"update.upToDate.message" = "樱花壁纸 %@ 已经是最新版本。";
+"update.failed" = "检查更新失败";
+"update.failed.message" = "暂时无法从 GitHub 发版获取更新信息，请稍后再试。";

@@ -24,12 +24,11 @@ public class WallpaperManager {
     private var playlistIndexesByScreen: [String: Int] = [:]
     private var independentTimersByScreen: [String: Timer] = [:]
     private var syncGroupTimer: Timer?
-    private var syncGroupPlaylistIndex: Int = 0
     private let fileManager = FileManager.default
     private let lockScreenCaptureQueue = DispatchQueue(label: "com.sakura.wallpaper.lockscreen", qos: .userInitiated)
     private var transientDesktopSnapshotsByScreen: [String: URL] = [:]
     private var screensChangedWorkItem: DispatchWorkItem?
-    private var accessedSecurityScopedURLs: [URL] = []
+    private var accessedSecurityScopedURLs: [URL: URL] = [:]
     private let playbackStateQueue = DispatchQueue(label: "com.sakura.wallpaper.playback-state", qos: .userInitiated)
     private var playbackStateCheckInFlight = false
     private var playbackStateCheckPending = false
@@ -272,48 +271,32 @@ public class WallpaperManager {
         stopSyncGroupTimer()
         for screen in NSScreen.screens {
             let id = SettingsManager.screenIdentifier(screen)
-            let config = SettingsManager.shared.screenConfig(for: id)
-            if config.isSynced {
-                startSyncGroupTimerIfNeeded()
+            if SettingsManager.shared.screenConfig(for: id).isSynced {
+                stopIndependentTimer(forScreenID: id)
             } else {
                 startIndependentTimer(forScreenID: id)
             }
         }
+        startSyncGroupTimerIfNeeded()
     }
 
     @objc public func nextWallpaper() {
-        // Advance sync group as a unit
-        let syncedIDs = Set(NSScreen.screens
-            .map { SettingsManager.screenIdentifier($0) }
-            .filter { SettingsManager.shared.screenConfig(for: $0).isSynced })
-        if !syncedIDs.isEmpty {
-            advanceSyncGroup()
-        }
-        // Advance each independent (non-synced) screen individually
-        for id in playlistsByScreen.keys where !syncedIDs.contains(id) {
-            nextWallpaper(forScreenID: id)
+        advanceSyncGroup(automatic: false)
+        for id in playlistsByScreen.keys where !SettingsManager.shared.screenConfig(for: id).isSynced {
+            advancePlaylist(for: id, automatic: false)
         }
     }
 
     public func nextWallpaper(for screen: NSScreen) {
-        let id = SettingsManager.screenIdentifier(screen)
-        let config = SettingsManager.shared.screenConfig(for: id)
-        if config.isSynced {
-            // Advance the entire sync group together
-            advanceSyncGroup()
-        } else {
-            nextWallpaper(forScreenID: id)
-        }
+        advancePlaylist(for: SettingsManager.screenIdentifier(screen), automatic: false)
     }
 
     func canGoNextWallpaper(for screen: NSScreen) -> Bool {
-        let id = SettingsManager.screenIdentifier(screen)
-        guard let list = playlistsByScreen[id] else { return false }
-        return !list.isEmpty
+        playlist(for: SettingsManager.screenIdentifier(screen)).count > 1
     }
 
     var hasAnyNextWallpaperTarget: Bool {
-        playlistsByScreen.values.contains { !$0.isEmpty }
+        playlistsByScreen.values.contains { $0.count > 1 }
     }
 
     // MARK: - Screen-parameterized query methods (Task 6.2)
@@ -341,111 +324,168 @@ public class WallpaperManager {
 
     func selectPlaylistItem(at index: Int, for screen: NSScreen) {
         let id = SettingsManager.screenIdentifier(screen)
-        let config = SettingsManager.shared.screenConfig(for: id)
-        
-        selectPlaylistItem(at: index, forScreenID: id)
-        
-        if config.isSynced {
-            let syncedScreens = NSScreen.screens.filter {
-                let sid = SettingsManager.screenIdentifier($0)
-                return sid != id && SettingsManager.shared.screenConfig(for: sid).isSynced
-            }
-            for syncedScreen in syncedScreens {
-                let sid = SettingsManager.screenIdentifier(syncedScreen)
-                selectPlaylistItem(at: index, forScreenID: sid)
-            }
+        let files = playlist(for: id)
+        guard files.indices.contains(index) else { return }
+        let hadSelection = currentFiles[id] != nil
+        selectFile(files[index], for: screen)
+        if !hadSelection { startRotationTimer() }
+        notifyPlaylistChanged()
+    }
+
+    private func selectFile(_ file: URL, for screen: NSScreen) {
+        for target in listTargets(for: screen) {
+            let id = SettingsManager.screenIdentifier(target)
+            guard let index = playlist(for: id).firstIndex(of: file) else { continue }
+            var config = SettingsManager.shared.screenConfig(for: id)
+            config.wallpaperPath = file.path
+            SettingsManager.shared.setScreenConfig(config, for: id)
+            showPlaylistItem(file, index: index, on: target)
         }
     }
 
-    // MARK: - Centralized Sync Group Propagation
-
-    /// Propagates settings from the source screen to all other synced screens.
-    /// Call this after updating a screen's config when the change should be
-    /// reflected across the entire sync group.
-    func propagateSettingsToSyncGroup(fromScreenID sourceID: String) {
-        let sourceConfig = SettingsManager.shared.screenConfig(for: sourceID)
-        guard sourceConfig.isSynced else { return }
-
-        let syncedScreens = NSScreen.screens.filter {
-            let sid = SettingsManager.screenIdentifier($0)
-            return sid != sourceID && SettingsManager.shared.screenConfig(for: sid).isSynced
-        }
-        for syncedScreen in syncedScreens {
-            let sid = SettingsManager.screenIdentifier(syncedScreen)
-            var syncedConfig = SettingsManager.shared.screenConfig(for: sid)
-            syncedConfig.folderPath = sourceConfig.folderPath
-            syncedConfig.wallpaperPath = sourceConfig.wallpaperPath
-            syncedConfig.rotationIntervalMinutes = sourceConfig.rotationIntervalMinutes
-            syncedConfig.isShuffleMode = sourceConfig.isShuffleMode
-            syncedConfig.isRotationEnabled = sourceConfig.isRotationEnabled
-            syncedConfig.includeSubfolders = sourceConfig.includeSubfolders
-            syncedConfig.isFolderMode = sourceConfig.isFolderMode
-            SettingsManager.shared.setScreenConfig(syncedConfig, for: sid)
+    private func linkedScreens(excluding id: String? = nil) -> [NSScreen] {
+        NSScreen.screens.filter { screen in
+            let candidate = SettingsManager.screenIdentifier(screen)
+            return candidate != id && SettingsManager.shared.screenConfig(for: candidate).isSynced
         }
     }
 
-    public func setFolder(url: URL, for screen: NSScreen, config: Screen_Config) {
+    private func listTargets(for screen: NSScreen) -> [NSScreen] {
         let id = SettingsManager.screenIdentifier(screen)
-        let token = PerformanceMonitor.shared.begin("playlist.build")
-        PlaylistBuilder.clearCache()
+        return SettingsManager.shared.screenConfig(for: id).isSynced ? [screen] + linkedScreens(excluding: id) : [screen]
+    }
 
-        do {
-            let files = try PlaylistBuilder.collectMediaFiles(in: url, includeSubfolders: config.includeSubfolders)
-            playlistsByScreen[id] = files
-            playlistIndexesByScreen[id] = 0
-            PerformanceMonitor.shared.end(token, extra: "screen=\(id) count=\(files.count) recursive=\(config.includeSubfolders)")
-
-            var updatedConfig = config
-            updatedConfig.folderPath = url.path
-            updatedConfig.isFolderMode = true
-            SettingsManager.shared.setScreenConfig(updatedConfig, for: id)
-            SettingsManager.shared.addToHistory(url.path)
-
-            // Propagate settings and rebuild playlists for synced peers
-            if updatedConfig.isSynced {
-                propagateSettingsToSyncGroup(fromScreenID: id)
-                let syncedScreens = NSScreen.screens.filter {
-                    let sid = SettingsManager.screenIdentifier($0)
-                    return sid != id && SettingsManager.shared.screenConfig(for: sid).isSynced
-                }
-                for syncedScreen in syncedScreens {
-                    let sid = SettingsManager.screenIdentifier(syncedScreen)
-                    let syncedConfig = SettingsManager.shared.screenConfig(for: sid)
-                    if let syncedFiles = try? PlaylistBuilder.collectMediaFiles(in: url, includeSubfolders: syncedConfig.includeSubfolders) {
-                        playlistsByScreen[sid] = syncedFiles
-                        playlistIndexesByScreen[sid] = 0
-                        if let firstURL = syncedFiles.first {
-                            currentFiles[sid] = firstURL
-                            createOrUpdatePlayer(for: syncedScreen, url: firstURL)
-                        }
-                    }
-                }
-            }
-
-            if let firstURL = files.first {
-                currentFiles[id] = firstURL
-                createOrUpdatePlayer(for: screen, url: firstURL)
-                syncCurrentWallpaperToSystemDesktop(for: screen)
-                if isPaused || isPausedInternally {
-                    players[id]?.pausePlayback()
-                    players[id]?.window?.orderOut(nil)
-                }
-            } else {
-                stopWallpaper(for: screen)
-            }
-
-            startKeepVisibleTimer()
-            // Start appropriate timer
-            if updatedConfig.isSynced {
-                startSyncGroupTimerIfNeeded()
-            } else {
-                startIndependentTimer(forScreenID: id)
-            }
-            NotificationCenter.default.post(name: WallpaperManager.didRotateNotification, object: nil)
-        } catch {
-            PerformanceMonitor.shared.end(token, extra: "screen=\(id) failed=\(error.localizedDescription)")
-            print("Failed to read directory: \(error)")
+    func propagateSettingsToSyncGroup(fromScreenID id: String) {
+        let settings = SettingsManager.shared
+        let source = settings.screenConfig(for: id)
+        guard source.isSynced else { return }
+        for screen in linkedScreens(excluding: id) {
+            let targetID = SettingsManager.screenIdentifier(screen)
+            var target = settings.screenConfig(for: targetID)
+            target.rotationIntervalMinutes = source.rotationIntervalMinutes
+            target.isShuffleMode = source.isShuffleMode
+            target.isRotationEnabled = source.isRotationEnabled
+            settings.setScreenConfig(target, for: targetID)
         }
+    }
+
+    /// Add supported files in selection order; never replace the current wallpaper on append.
+    func addWallpapers(_ urls: [URL], to screen: NSScreen, selectAdded: Bool = false, activateIfEmpty: Bool = true) throws {
+        let added = try makeListEntries(urls)
+        let id = SettingsManager.screenIdentifier(screen)
+        let config = SettingsManager.shared.screenConfig(for: id)
+        let existing = config.wallpaperList ?? playlist(for: id).map { WallpaperListEntry(path: $0.path) }
+        var paths = Set(existing.map(\.path))
+        let merged = existing + added.filter { paths.insert($0.path).inserted }
+        let current = selectAdded ? added.first?.path : currentFiles[id]?.path ?? config.wallpaperPath
+        updateWallpaperList(merged, preferredPath: current, on: screen, legacyBookmark: config.securityScopedBookmark,
+                            activateIfUnselected: activateIfEmpty)
+        for item in added.reversed() { SettingsManager.shared.addToHistory(item.path) }
+    }
+
+    func removeWallpaper(_ url: URL, from screen: NSScreen) {
+        let id = SettingsManager.screenIdentifier(screen)
+        let config = SettingsManager.shared.screenConfig(for: id)
+        guard let entries = config.wallpaperList, entries.contains(where: { $0.path == url.path }) else { return }
+        let remainingFiles = playlist(for: id).filter { $0 != url }
+        let preferred = currentFiles[id] == url
+            ? remainingFiles.indices.contains(currentPlaylistIndex(for: id))
+                ? remainingFiles[currentPlaylistIndex(for: id)].path : remainingFiles.last?.path
+            : currentFiles[id]?.path
+        updateWallpaperList(entries.filter { $0.path != url.path }, preferredPath: preferred,
+                            on: screen, legacyBookmark: config.securityScopedBookmark, activateIfUnselected: false)
+    }
+
+    private func makeListEntries(_ urls: [URL]) throws -> [WallpaperListEntry] {
+        var paths = Set<String>()
+        var entries: [WallpaperListEntry] = []
+        var failure = WallpaperError.unsupportedFormat
+        for original in urls where original.isFileURL && MediaType.detect(original) != .unsupported {
+            retainSecurityScope(for: original)
+            let url = original.standardizedFileURL
+            var directory: ObjCBool = false
+            guard fileManager.fileExists(atPath: url.path, isDirectory: &directory) else { failure = .fileNotFound; continue }
+            guard !directory.boolValue else { continue }
+            guard fileManager.isReadableFile(atPath: url.path) else { failure = .permissionDenied; continue }
+            guard paths.insert(url.path).inserted else { continue }
+            let bookmark = try? original.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+            entries.append(WallpaperListEntry(path: url.path, bookmark: bookmark))
+        }
+        guard !entries.isEmpty else { throw failure }
+        return entries
+    }
+
+    private func updateWallpaperList(_ entries: [WallpaperListEntry], preferredPath: String?, on screen: NSScreen,
+                                     legacyBookmark: Data? = nil, activateIfUnselected: Bool = true) {
+        let settings = SettingsManager.shared
+        for target in listTargets(for: screen) {
+            var config = settings.screenConfig(for: SettingsManager.screenIdentifier(target))
+            config.wallpaperList = entries
+            config.securityScopedBookmark = entries.isEmpty ? nil : legacyBookmark
+            installList(config, preferredPath: preferredPath, on: target, activateIfUnselected: activateIfUnselected)
+        }
+        startRotationTimer()
+        if isActive && !isPaused { startKeepVisibleTimer() }
+        notifyPlaylistChanged()
+    }
+
+    private func installList(_ saved: Screen_Config, preferredPath: String?, on screen: NSScreen,
+                             activateIfUnselected: Bool = false) {
+        let id = SettingsManager.screenIdentifier(screen)
+        var config = saved
+        config.folderPath = nil
+        config.isFolderMode = false
+        var preferred = preferredPath
+        if let bookmark = config.securityScopedBookmark { _ = resolveBookmark(bookmark) }
+        var paths = Set<String>()
+        let entries = (config.wallpaperList ?? []).compactMap { entry -> WallpaperListEntry? in
+            var entry = entry
+            if let bookmark = entry.bookmark, let (url, refreshed) = resolveBookmark(bookmark) {
+                if preferred == entry.path { preferred = url.path }
+                entry.path = url.path
+                entry.bookmark = refreshed
+            }
+            return paths.insert(entry.path).inserted ? entry : nil
+        }
+        // Keep unavailable entries saved so a temporarily disconnected volume does not erase the list.
+        config.wallpaperList = entries
+        let urls = entries.map { URL(fileURLWithPath: $0.path) }.filter(isAvailableFile)
+        let index = urls.firstIndex { $0.path == preferred }
+            ?? (activateIfUnselected ? urls.indices.first : nil)
+        config.wallpaperPath = index.map { urls[$0].path } ?? (entries.isEmpty ? nil : preferred)
+        if index == nil {
+            if players[id] != nil { stopWallpaper(for: screen) }
+            playlistIndexesByScreen.removeValue(forKey: id)
+            currentFiles.removeValue(forKey: id)
+        }
+        SettingsManager.shared.setScreenConfig(config, for: id)
+        playlistsByScreen[id] = urls.isEmpty ? nil : urls
+        if let index { showPlaylistItem(urls[index], index: index, on: screen) }
+    }
+
+    private func isAvailableFile(_ url: URL) -> Bool {
+        var directory: ObjCBool = false
+        return MediaType.detect(url) != .unsupported
+            && fileManager.fileExists(atPath: url.path, isDirectory: &directory)
+            && !directory.boolValue && fileManager.isReadableFile(atPath: url.path)
+    }
+
+    private func showPlaylistItem(_ url: URL, index: Int, on screen: NSScreen) {
+        let id = SettingsManager.screenIdentifier(screen)
+        playlistIndexesByScreen[id] = index
+        let changed = currentFiles[id] != url || players[id] == nil
+        currentFiles[id] = url
+        guard changed else { return }
+        createOrUpdatePlayer(for: screen, url: url)
+        syncCurrentWallpaperToSystemDesktop(for: screen)
+        if isPaused || isPausedInternally || pausedScreens.contains(id) {
+            players[id]?.pausePlayback()
+            players[id]?.window?.orderOut(nil)
+        }
+    }
+
+    private func notifyPlaylistChanged() {
+        NotificationCenter.default.post(name: Self.didRotateNotification, object: nil)
     }
 
     @objc private func handleScreenLocked(_ notification: Notification) {
@@ -754,40 +794,17 @@ public class WallpaperManager {
             }
         }
 
-        // Step 3: Post notification if any screen was removed
-        if !removedIds.isEmpty {
-            NotificationCenter.default.post(name: WallpaperManager.screenListDidChangeNotification, object: nil)
-        }
-
-        // Step 4: Provision new screens
         for screen in NSScreen.screens {
             let id = SettingsManager.screenIdentifier(screen)
-            if players[id] != nil { continue }
-
-            // Check if this screen has a prior registry entry
-            let hasRegistryEntry = hasScreenRegistryEntry(for: id)
-            let config: Screen_Config
-
-            if hasRegistryEntry {
-                // Restore exactly from registry
-                config = SettingsManager.shared.screenConfig(for: id)
-            } else {
-                // Apply New_Screen_Policy
-                config = provisionNewScreen(id: id, screen: screen)
-            }
-
-            // Build playlist or set wallpaper based on config
-            if let folderPath = config.folderPath,
-               FileManager.default.fileExists(atPath: folderPath) {
-                let folderURL = URL(fileURLWithPath: folderPath)
-                setFolder(url: folderURL, for: screen, config: config)
-            } else if let wallpaperPath = config.wallpaperPath,
-                      FileManager.default.fileExists(atPath: wallpaperPath) {
-                let wallpaperURL = URL(fileURLWithPath: wallpaperPath)
-                setWallpaper(url: wallpaperURL, for: screen)
-            }
-            // else: leave stopped
+            guard players[id] == nil else { continue }
+            let config = hasScreenRegistryEntry(for: id)
+                ? SettingsManager.shared.screenConfig(for: id)
+                : provisionNewScreen(id: id, screen: screen)
+            restoreConfig(config, on: screen)
         }
+        startRotationTimer()
+        if isActive && !isPaused { startKeepVisibleTimer() }
+        NotificationCenter.default.post(name: Self.screenListDidChangeNotification, object: nil)
 
         if isPaused {
             pauseAll()
@@ -900,70 +917,49 @@ public class WallpaperManager {
     // MARK: - Sync group management (Task 6.3)
 
     func setSynced(_ synced: Bool, for screen: NSScreen) {
+        let settings = SettingsManager.shared
         let id = SettingsManager.screenIdentifier(screen)
-        var config = SettingsManager.shared.screenConfig(for: id)
-
-        if synced {
-            config.isSynced = true
-            // Copy config from an existing synced screen if one exists
-            let syncedScreenIDs = NSScreen.screens
-                .map { SettingsManager.screenIdentifier($0) }
-                .filter { SettingsManager.shared.screenConfig(for: $0).isSynced && $0 != id }
-            if let sourceID = syncedScreenIDs.first {
-                let sourceConfig = SettingsManager.shared.screenConfig(for: sourceID)
-                config.folderPath = sourceConfig.folderPath
-                config.wallpaperPath = sourceConfig.wallpaperPath
-                config.rotationIntervalMinutes = sourceConfig.rotationIntervalMinutes
-                config.isShuffleMode = sourceConfig.isShuffleMode
-                config.isRotationEnabled = sourceConfig.isRotationEnabled
-                config.includeSubfolders = sourceConfig.includeSubfolders
-                config.isFolderMode = sourceConfig.isFolderMode
-            }
-            // Align playlist index to sync group
-            if let folderPath = config.folderPath,
-               FileManager.default.fileExists(atPath: folderPath) {
-                let folderURL = URL(fileURLWithPath: folderPath)
-                if let files = try? PlaylistBuilder.collectMediaFiles(in: folderURL, includeSubfolders: config.includeSubfolders) {
-                    playlistsByScreen[id] = files
-                    let alignedIndex = min(syncGroupPlaylistIndex, max(0, files.count - 1))
-                    playlistIndexesByScreen[id] = alignedIndex
-                    if let file = files.isEmpty ? nil : files[alignedIndex] {
-                        currentFiles[id] = file
-                        createOrUpdatePlayer(for: screen, url: file)
-                    }
-                }
-            }
-            SettingsManager.shared.setScreenConfig(config, for: id)
-            // Stop independent timer, ensure sync group timer is running
-            stopIndependentTimer(forScreenID: id)
-            startSyncGroupTimerIfNeeded()
+        var config = settings.screenConfig(for: id)
+        config.isSynced = synced
+        let reference = linkedScreens(excluding: id).first {
+            settings.screenConfig(for: SettingsManager.screenIdentifier($0)).hasSavedWallpaper
+        }
+        if synced, let reference {
+            let source = settings.screenConfig(for: SettingsManager.screenIdentifier(reference))
+            config.wallpaperList = source.wallpaperList
+            config.wallpaperPath = source.wallpaperPath
+            config.folderPath = source.folderPath
+            config.securityScopedBookmark = source.securityScopedBookmark
+            config.includeSubfolders = source.includeSubfolders
+            config.rotationIntervalMinutes = source.rotationIntervalMinutes
+            config.isShuffleMode = source.isShuffleMode
+            config.isRotationEnabled = source.isRotationEnabled
+            restoreConfig(config, on: screen)
         } else {
-            config.isSynced = false
-            SettingsManager.shared.setScreenConfig(config, for: id)
-            // Start independent timer for this screen
-            startIndependentTimer(forScreenID: id)
-            // Stop sync group timer if no more synced screens
-            let remainingSynced = NSScreen.screens
-                .map { SettingsManager.screenIdentifier($0) }
-                .filter { SettingsManager.shared.screenConfig(for: $0).isSynced }
-            if remainingSynced.isEmpty {
-                stopSyncGroupTimer()
+            settings.setScreenConfig(config, for: id)
+            if synced, let entries = config.wallpaperList {
+                updateWallpaperList(entries, preferredPath: config.wallpaperPath, on: screen,
+                                    legacyBookmark: config.securityScopedBookmark, activateIfUnselected: false)
             }
+        }
+        startRotationTimer()
+        if isActive && !isPaused { startKeepVisibleTimer() }
+        notifyPlaylistChanged()
+    }
+
+    private func linkedRotationReference(automatic: Bool = true) -> String? {
+        linkedScreens().map(SettingsManager.screenIdentifier).first {
+            playlist(for: $0).count > 1 && (!automatic || currentFiles[$0] != nil)
         }
     }
 
     private func startSyncGroupTimerIfNeeded() {
-        guard syncGroupTimer == nil else { return }
-        // Find interval from any synced screen
-        let syncedIDs = NSScreen.screens
-            .map { SettingsManager.screenIdentifier($0) }
-            .filter { SettingsManager.shared.screenConfig(for: $0).isSynced }
-        guard let firstID = syncedIDs.first else { return }
-        let config = SettingsManager.shared.screenConfig(for: firstID)
+        guard syncGroupTimer == nil, let id = linkedRotationReference() else { return }
+        let config = SettingsManager.shared.screenConfig(for: id)
         guard config.isRotationEnabled else { return }
-        let interval = TimeInterval(max(1, config.rotationIntervalMinutes) * 60)
+        let interval = TimeInterval(max(1, config.rotationIntervalMinutes)) * 60
         syncGroupTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.advanceSyncGroup()
+            self?.advanceSyncGroup(automatic: true)
         }
     }
 
@@ -972,56 +968,19 @@ public class WallpaperManager {
         syncGroupTimer = nil
     }
 
-    private func advanceSyncGroup() {
-        let syncedScreenIDs = NSScreen.screens
-            .filter { SettingsManager.shared.screenConfig(for: SettingsManager.screenIdentifier($0)).isSynced }
-            .map { SettingsManager.screenIdentifier($0) }
-
-        guard !syncedScreenIDs.isEmpty else { return }
-
-        // Use the first synced screen's playlist to compute ONE shared next index
-        guard let referenceID = syncedScreenIDs.first,
-              let referenceList = playlistsByScreen[referenceID],
-              !referenceList.isEmpty else { return }
-
-        let config = SettingsManager.shared.screenConfig(for: referenceID)
-        guard config.isRotationEnabled else { return }
-
-        let currentIndex = playlistIndexesByScreen[referenceID] ?? 0
-        let nextIndex = PlaylistBuilder.nextIndex(
-            currentIndex: currentIndex,
-            itemCount: referenceList.count,
-            shuffle: config.isShuffleMode
-        )
-        syncGroupPlaylistIndex = nextIndex
-
-        // Apply the same index to ALL synced screens
-        for sid in syncedScreenIDs {
-            guard let list = playlistsByScreen[sid], nextIndex < list.count else { continue }
-            playlistIndexesByScreen[sid] = nextIndex
-            let nextURL = list[nextIndex]
-            currentFiles[sid] = nextURL
-            if let player = players[sid] {
-                player.updateMedia(url: nextURL)
-                if isPaused || isPausedInternally || pausedScreens.contains(sid) {
-                    player.pausePlayback()
-                }
-            }
-            if let screen = screen(forScreenID: sid) {
-                syncCurrentWallpaperToSystemDesktop(for: screen)
-            }
-        }
-        NotificationCenter.default.post(name: WallpaperManager.didRotateNotification, object: nil)
+    private func advanceSyncGroup(automatic: Bool) {
+        guard let id = linkedRotationReference(automatic: automatic) else { return }
+        advancePlaylist(for: id, automatic: automatic)
     }
 
     private func startIndependentTimer(forScreenID id: String) {
         stopIndependentTimer(forScreenID: id)
-        guard let list = playlistsByScreen[id], list.count > 1 else { return }
+        guard playlist(for: id).count > 1, currentFiles[id] != nil else { return }
         let config = SettingsManager.shared.screenConfig(for: id)
         guard config.isRotationEnabled else { return }
-        let interval = TimeInterval(max(1, config.rotationIntervalMinutes) * 60)
+        let interval = TimeInterval(max(1, config.rotationIntervalMinutes)) * 60
         independentTimersByScreen[id] = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.nextWallpaper(forScreenID: id)
+            self?.advancePlaylist(for: id, automatic: true)
         }
     }
 
@@ -1031,84 +990,23 @@ public class WallpaperManager {
     }
 
     public func setWallpaper(url: URL) {
-        let screens = NSScreen.screens
-        stopAll()
-        for screen in screens {
-            let id = SettingsManager.screenIdentifier(screen)
-            var config = Screen_Config.default
-            config.wallpaperPath = url.path
-            config.isFolderMode = false
-            SettingsManager.shared.setScreenConfig(config, for: id)
-            currentFiles[id] = url
+        guard let entries = try? makeListEntries([url]) else { return }
+        for screen in NSScreen.screens {
+            var config = SettingsManager.shared.screenConfig(for: SettingsManager.screenIdentifier(screen))
+            config.wallpaperList = entries
+            config.securityScopedBookmark = nil
+            installList(config, preferredPath: entries.first?.path, on: screen)
         }
         SettingsManager.shared.addToHistory(url.path)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.createAllPlayers(for: screens)
-            self?.startKeepVisibleTimer()
-        }
+        startRotationTimer()
+        if isActive && !isPaused { startKeepVisibleTimer() }
+        notifyPlaylistChanged()
     }
 
     public func setWallpaper(url: URL, for screen: NSScreen) {
-        let id = SettingsManager.screenIdentifier(screen)
-        stopIndependentTimer(forScreenID: id)
-        playlistsByScreen.removeValue(forKey: id)
-        playlistIndexesByScreen.removeValue(forKey: id)
-
-        players[id]?.cleanup()
-        players.removeValue(forKey: id)
-
-        var config = SettingsManager.shared.screenConfig(for: id)
-        config.wallpaperPath = url.path
-        config.folderPath = nil
-        config.isFolderMode = false
-        SettingsManager.shared.setScreenConfig(config, for: id)
+        guard let entries = try? makeListEntries([url]) else { return }
+        updateWallpaperList(entries, preferredPath: entries.first?.path, on: screen)
         SettingsManager.shared.addToHistory(url.path)
-        currentFiles[id] = url
-
-        // Propagate config and tear down synced peers' playlists/players
-        if config.isSynced {
-            propagateSettingsToSyncGroup(fromScreenID: id)
-            let syncedScreens = NSScreen.screens.filter {
-                let sid = SettingsManager.screenIdentifier($0)
-                return sid != id && SettingsManager.shared.screenConfig(for: sid).isSynced
-            }
-            for syncedScreen in syncedScreens {
-                let sid = SettingsManager.screenIdentifier(syncedScreen)
-                stopIndependentTimer(forScreenID: sid)
-                playlistsByScreen.removeValue(forKey: sid)
-                playlistIndexesByScreen.removeValue(forKey: sid)
-                players[sid]?.cleanup()
-                players.removeValue(forKey: sid)
-                currentFiles[sid] = url
-            }
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { return }
-            self.createOrUpdatePlayer(for: screen, url: url)
-            self.syncCurrentWallpaperToSystemDesktop(for: screen)
-            if self.isPaused || self.pausedScreens.contains(id) {
-                self.players[id]?.pausePlayback()
-                self.players[id]?.window?.orderOut(nil)
-            }
-            
-            if config.isSynced {
-                let syncedScreens = NSScreen.screens.filter {
-                    let sid = SettingsManager.screenIdentifier($0)
-                    return sid != id && SettingsManager.shared.screenConfig(for: sid).isSynced
-                }
-                for syncedScreen in syncedScreens {
-                    let sid = SettingsManager.screenIdentifier(syncedScreen)
-                    self.createOrUpdatePlayer(for: syncedScreen, url: url)
-                    self.syncCurrentWallpaperToSystemDesktop(for: syncedScreen)
-                    if self.isPaused || self.pausedScreens.contains(sid) {
-                        self.players[sid]?.pausePlayback()
-                        self.players[sid]?.window?.orderOut(nil)
-                    }
-                }
-            }
-            self.startKeepVisibleTimer()
-        }
     }
 
     func wallpaperPath(for screen: NSScreen) -> String? {
@@ -1197,50 +1095,14 @@ public class WallpaperManager {
         }
     }
 
-    private func selectPlaylistItem(at index: Int, forScreenID id: String) {
-        guard let list = playlistsByScreen[id], index >= 0 && index < list.count else { return }
-        playlistIndexesByScreen[id] = index
-        let nextURL = list[index]
-        currentFiles[id] = nextURL
-        if let player = players[id] {
-            player.updateMedia(url: nextURL)
-            if isPaused || isPausedInternally {
-                player.pausePlayback()
-            }
-        }
-        if let screen = screen(forScreenID: id) {
-            syncCurrentWallpaperToSystemDesktop(for: screen)
-        }
-        NotificationCenter.default.post(name: WallpaperManager.didRotateNotification, object: nil)
-    }
-
-    private func nextWallpaper(forScreenID id: String) {
-        guard let list = playlistsByScreen[id], !list.isEmpty else { return }
+    private func advancePlaylist(for id: String, automatic: Bool) {
+        let files = playlist(for: id)
         let config = SettingsManager.shared.screenConfig(for: id)
-        guard config.isRotationEnabled else { return }
-
-        let token = PerformanceMonitor.shared.begin("wallpaper.switch")
-        let currentIndex = playlistIndexesByScreen[id] ?? 0
-        let nextIndex = PlaylistBuilder.nextIndex(
-            currentIndex: currentIndex,
-            itemCount: list.count,
-            shuffle: config.isShuffleMode
-        )
-        playlistIndexesByScreen[id] = nextIndex
-
-        let nextURL = list[nextIndex]
-        currentFiles[id] = nextURL
-        if let player = players[id] {
-            player.updateMedia(url: nextURL)
-            if isPaused || isPausedInternally {
-                player.pausePlayback()
-            }
-        }
-        if let screen = screen(forScreenID: id) {
-            syncCurrentWallpaperToSystemDesktop(for: screen)
-        }
-        PerformanceMonitor.shared.end(token, extra: "screen=\(id) file=\(nextURL.lastPathComponent)")
-        NotificationCenter.default.post(name: WallpaperManager.didRotateNotification, object: nil)
+        guard files.count > 1, !automatic || (config.isRotationEnabled && currentFiles[id] != nil),
+              let screen = screen(forScreenID: id) else { return }
+        let index = currentFiles[id] == nil ? 0 : PlaylistBuilder.nextIndex(
+            currentIndex: currentPlaylistIndex(for: id), itemCount: files.count, shuffle: config.isShuffleMode)
+        selectPlaylistItem(at: index, for: screen)
     }
 
     private func screen(forScreenID id: String) -> NSScreen? {
@@ -1261,23 +1123,6 @@ public class WallpaperManager {
             return URL(fileURLWithPath: path)
         }
         return nil
-    }
-
-    private func createAllPlayers() {
-        createAllPlayers(for: NSScreen.screens)
-    }
-
-    /// Overload that accepts a pre-captured screen snapshot (Bug 5 fix).
-    /// Used by setWallpaper(url:) to ensure createAllPlayers operates on the same
-    /// screen list that was current when stopAll() was called, eliminating sensitivity
-    /// to topology changes in the asyncAfter window.
-    private func createAllPlayers(for screens: [NSScreen]) {
-        for screen in screens {
-            let id = SettingsManager.screenIdentifier(screen)
-            guard let url = urlForScreen(screen) else { continue }
-            createOrUpdatePlayer(for: screen, url: url)
-            currentFiles[id] = url
-        }
     }
 
     private func createOrUpdatePlayer(for screen: NSScreen, url: URL) {
@@ -1372,51 +1217,73 @@ public class WallpaperManager {
 
     public func restoreAllScreens() {
         for screen in NSScreen.screens {
-            let id = SettingsManager.screenIdentifier(screen)
-            var config = SettingsManager.shared.screenConfig(for: id)
-
-            // Resolve security-scoped bookmark for persistent folder access
-            // without repeated TCC permission prompts
-            if let bookmarkData = config.securityScopedBookmark {
-                var isStale = false
-                if let resolvedURL = try? URL(
-                    resolvingBookmarkData: bookmarkData,
-                    options: .withSecurityScope,
-                    relativeTo: nil,
-                    bookmarkDataIsStale: &isStale
-                ) {
-                    if resolvedURL.startAccessingSecurityScopedResource() {
-                        accessedSecurityScopedURLs.append(resolvedURL)
-                    }
-                    if isStale {
-                        // Refresh stale bookmark
-                        if let newBookmark = try? resolvedURL.bookmarkData(
-                            options: .withSecurityScope,
-                            includingResourceValuesForKeys: nil,
-                            relativeTo: nil
-                        ) {
-                            config.securityScopedBookmark = newBookmark
-                            SettingsManager.shared.setScreenConfig(config, for: id)
-                        }
-                    }
-                }
-            }
-
-            if let folderPath = config.folderPath,
-               FileManager.default.fileExists(atPath: folderPath) {
-                let folderURL = URL(fileURLWithPath: folderPath)
-                setFolder(url: folderURL, for: screen, config: config)
-            } else if let wallpaperPath = config.wallpaperPath,
-                      FileManager.default.fileExists(atPath: wallpaperPath) {
-                let wallpaperURL = URL(fileURLWithPath: wallpaperPath)
-                setWallpaper(url: wallpaperURL, for: screen)
-            }
-            // else: leave stopped
+            restoreConfig(SettingsManager.shared.screenConfig(for: SettingsManager.screenIdentifier(screen)), on: screen)
         }
+        startRotationTimer()
+        if isActive && !isPaused { startKeepVisibleTimer() }
+        notifyPlaylistChanged()
+    }
+
+    private func restoreConfig(_ saved: Screen_Config, on screen: NSScreen) {
+        if saved.wallpaperList != nil {
+            installList(saved, preferredPath: saved.wallpaperPath, on: screen,
+                        activateIfUnselected: saved.wallpaperPath != nil)
+            return
+        }
+        var migrated = saved
+        let legacy = saved.securityScopedBookmark.flatMap(resolveBookmark)
+        if let folderPath = saved.folderPath {
+            let bookmarkedDirectory = legacy.map(\.0).flatMap { $0.hasDirectoryPath ? $0 : nil }
+            let url = bookmarkedDirectory ?? URL(fileURLWithPath: folderPath, isDirectory: true)
+            guard let files = try? PlaylistBuilder.collectMediaFiles(in: url, includeSubfolders: saved.includeSubfolders),
+                  !files.isEmpty else {
+                // Preserve the previous configuration if its volume is temporarily unavailable.
+                SettingsManager.shared.setScreenConfig(saved, for: SettingsManager.screenIdentifier(screen))
+                return
+            }
+            migrated.wallpaperList = files.map { WallpaperListEntry(path: $0.standardizedFileURL.path) }
+            migrated.securityScopedBookmark = legacy?.1 ?? saved.securityScopedBookmark
+        } else if let path = saved.wallpaperPath {
+            let stored = URL(fileURLWithPath: path).standardizedFileURL
+            let entry: WallpaperListEntry
+            if let (url, bookmark) = legacy, !url.hasDirectoryPath, isAvailableFile(url),
+               url == stored || !isAvailableFile(stored) {
+                entry = WallpaperListEntry(path: url.path, bookmark: bookmark)
+                migrated.securityScopedBookmark = nil
+            } else {
+                entry = WallpaperListEntry(path: stored.path)
+            }
+            migrated.wallpaperList = [entry]
+            migrated.wallpaperPath = entry.path
+        } else {
+            // Linking or provisioning can change preferences even when the screen has no wallpaper.
+            let id = SettingsManager.screenIdentifier(screen)
+            if saved != SettingsManager.shared.screenConfig(for: id) { SettingsManager.shared.setScreenConfig(saved, for: id) }
+            return
+        }
+        installList(migrated, preferredPath: migrated.wallpaperPath, on: screen, activateIfUnselected: true)
+    }
+
+    private func retainSecurityScope(for url: URL) {
+        let key = url.standardizedFileURL
+        guard accessedSecurityScopedURLs[key] == nil, url.startAccessingSecurityScopedResource() else { return }
+        accessedSecurityScopedURLs[key] = url
+    }
+
+    private func resolveBookmark(_ bookmark: Data) -> (URL, Data)? {
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI],
+                                 relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+        retainSecurityScope(for: url)
+        if stale, let refreshed = try? url.bookmarkData(options: .withSecurityScope,
+                                                        includingResourceValuesForKeys: nil, relativeTo: nil) {
+            return (url.standardizedFileURL, refreshed)
+        }
+        return (url.standardizedFileURL, bookmark)
     }
 
     func stopAllSecurityScopedAccess() {
-        for url in accessedSecurityScopedURLs {
+        for url in accessedSecurityScopedURLs.values {
             url.stopAccessingSecurityScopedResource()
         }
         accessedSecurityScopedURLs.removeAll()

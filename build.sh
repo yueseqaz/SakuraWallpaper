@@ -1,13 +1,13 @@
 #!/bin/bash
 
 APP_NAME="SakuraWallpaper"
-BUILD_DIR="build"
+BUILD_DIR="${BUILD_DIR:-build}"
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
 DEFAULT_APP_VERSION="1.0.3"
 APP_VERSION="${APP_VERSION:-$DEFAULT_APP_VERSION}"
 
-# 清理
-rm -rf "$BUILD_DIR"
+# 只清理本次构建的应用，保留构建目录中的其他版本。
+rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS"
 mkdir -p "$APP_DIR/Contents/Resources"
 
@@ -24,12 +24,20 @@ SOURCES=(
     PlaylistBuilder.swift
     AsyncWorkLimiter.swift
     Localization.swift
+    LucideIcon.swift
     PerformanceMonitor.swift
     ScreenPlayer.swift
     WallpaperManager.swift
     MainWindowController.swift
+    WallpaperStudioView.swift
+    StudioPreviewSurface.swift
+    OnlineWallpaperBrowser.swift
+    OnlineWallpaperSite.swift
+    FeaturedWallpaperBrowser.swift
+    FeaturedWallpaperCatalog.swift
     ThumbnailItem.swift
     ThumbnailProvider.swift
+    LegacyWallpaperSelection.swift
     AboutWindowController.swift
     AppDelegate.swift
     main.swift
@@ -42,6 +50,7 @@ FRAMEWORKS=(
     -framework ServiceManagement
     -framework ImageIO
     -framework IOKit
+    -framework WebKit
 )
 
 SDK_PATH=$(xcrun --show-sdk-path)
@@ -53,19 +62,35 @@ swiftc -target arm64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
     -o "${BINARY}_arm64" \
     "${SOURCES[@]}" \
     "${FRAMEWORKS[@]}"
+if [ ! -f "${BINARY}_arm64" ]; then
+  echo "arm64 app compilation failed" >&2
+  exit 1
+fi
 
 echo "Compiling for x86_64 (Intel)..."
-swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
-    -o "${BINARY}_x86_64" \
-    "${SOURCES[@]}" \
-    "${FRAMEWORKS[@]}"
+SWIFT_COMPAT="$SDK_PATH/usr/lib/swift/macosx/libswiftCompatibility56.a"
+if lipo -info "$SWIFT_COMPAT" 2>/dev/null | grep -q "x86_64"; then
+  swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
+      -o "${BINARY}_x86_64" \
+      "${SOURCES[@]}" \
+      "${FRAMEWORKS[@]}"
+else
+  echo "Skipping x86_64: installed Swift compatibility libraries are arm64-only."
+fi
 
 echo "Creating universal binary..."
-lipo -create -output "$BINARY" \
-    "${BINARY}_arm64" \
-    "${BINARY}_x86_64"
+if [ -f "${BINARY}_x86_64" ]; then
+  lipo -create -output "$BINARY" \
+      "${BINARY}_arm64" \
+      "${BINARY}_x86_64"
+else
+  # The Apple Command Line Tools installed on Apple Silicon may not ship the
+  # Intel Swift compatibility libraries. Keep an arm64 app usable in that
+  # environment instead of discarding the successful native build.
+  cp "${BINARY}_arm64" "$BINARY"
+fi
 
-rm "${BINARY}_arm64" "${BINARY}_x86_64"
+rm -f "${BINARY}_arm64" "${BINARY}_x86_64"
 
 echo "Verifying universal binary..."
 lipo -info "$BINARY"
