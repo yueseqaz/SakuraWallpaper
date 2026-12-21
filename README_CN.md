@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 macOS 轻量级视频和图片壁纸应用。
-当前版本：`v2.1.1`
+当前版本：`v2.1.2`
 
 [English Documentation](README.md)
 
@@ -93,7 +93,7 @@ open build/SakuraWallpaper.app
 
 侧栏的 **壁纸上传** 页面可以选择本地图片或视频，填写标题、ID 和标签后直接发布到配置的 GitHub 仓库：图片会自动生成 2048px WebP 浏览图；视频会自动生成 WebP 封面和短 H.264 动态预览；随后创建 `wallpapers-*` Release、上传原文件和预览文件，并更新仓库里的 `wallpaper-source/catalog.json`。
 
-在 **偏好设置 → GitHub 仓库与上传** 中点击 **使用 GitHub 登录**（GitHub OAuth Device Flow），在浏览器输入验证码授权后即可自动读取用户名、选择仓库并填入默认分支；也支持手动填写仓库信息与带 `repo` 权限的 Personal Access Token。Token 保存在本地偏好设置中，不使用钥匙串。精选壁纸目录也会使用这里配置的仓库和分支；未配置时默认使用官方仓库，首次上传到空仓库时会自动创建默认目录。内置的 `wallpaper-source/prepare-release.py` 仍可用于本地批量发布。
+在 **偏好设置 → GitHub 仓库与上传** 中提供两个 Tab：「GitHub 登录」通过 GitHub OAuth Device Flow 在浏览器输入验证码授权后自动读取用户名、选择仓库并填入默认分支；「手动配置」可以手动填写仓库信息与带 `repo` 权限的 Personal Access Token。Token 保存在本地偏好设置中，不使用钥匙串。精选壁纸目录也会使用这里配置的仓库和分支；未配置时默认使用官方仓库，首次上传到空仓库时会自动创建默认目录。内置的 `wallpaper-source/prepare-release.py` 仍可用于本地批量发布。
 
 ### 系统桌面图同步说明
 

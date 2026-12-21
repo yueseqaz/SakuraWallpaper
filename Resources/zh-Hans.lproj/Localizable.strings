@@ -260,11 +260,15 @@
 "prefs.general" = "外观与语言";
 "prefs.behavior" = "启动与行为";
 "prefs.github" = "GitHub 仓库与上传";
-"prefs.githubGuide" = "点击「使用 GitHub 登录」可自动授权并选择仓库；也可以手动填写下方信息。\n1. 创建或 Fork 一个带 README 的 GitHub 仓库（空仓库首次上传会自动创建 wallpaper-source/catalog.json 默认目录）。\n2. 生成一个带 repo 权限的 Personal Access Token。\n3. 填写下方信息并保存，然后在「壁纸上传」中发布壁纸。";
 "prefs.owner" = "仓库所有者";
 "prefs.repo" = "仓库名称";
 "prefs.branch" = "分支";
 "prefs.token" = "Personal Access Token";
+"prefs.tabOAuth" = "GitHub 登录";
+"prefs.tabManual" = "手动配置";
+"prefs.githubGuideOAuth" = "点击下方按钮登录 GitHub，按提示在浏览器中输入验证码完成授权，然后选择要发布的仓库即可，无需手动填写 Token。";
+"prefs.githubGuideManual" = "手动填写仓库信息与带 repo 权限的 Personal Access Token，然后保存配置。";
+"prefs.currentRepo" = "当前仓库：%@/%@ · 分支 %@";
 "prefs.oauthLogin" = "使用 GitHub 登录";
 "prefs.oauthCancel" = "取消授权";
 "prefs.oauthRequesting" = "正在请求 GitHub 验证码…";

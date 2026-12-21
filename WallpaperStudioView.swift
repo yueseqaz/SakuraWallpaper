@@ -1173,6 +1173,7 @@ private struct GitHubConfigSection: View {
     @StudioState private var statusMessage = ""
     @StudioState private var statusFailed = false
     @StudioState private var selectedRepo = ""
+    @StudioState private var mode = 0
     @StateObject private var oauth = GitHubOAuthSession()
 
     init(colors: StudioColors, initialOwner: String, initialRepo: String, initialBranch: String,
@@ -1190,9 +1191,55 @@ private struct GitHubConfigSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("prefs.githubGuide".localized)
+            Picker("", selection: $mode) {
+                Text("prefs.tabOAuth".localized).tag(0)
+                Text("prefs.tabManual".localized).tag(1)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text((mode == 0 ? "prefs.githubGuideOAuth" : "prefs.githubGuideManual").localized)
                 .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if mode == 0 {
+                oauthPane
+            } else {
+                manualPane
+            }
+            if !statusMessage.isEmpty {
+                Text(statusMessage)
+                    .font(.system(size: StudioLayout.caption))
+                    .foregroundColor(statusFailed ? .red : colors.muted)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .onChange(of: selectedRepo) { fullName in
+            guard let selected = oauth.repositories.first(where: { $0.fullName == fullName }) else { return }
+            owner = selected.owner
+            repo = selected.name
+            branch = selected.defaultBranch
+            if let error = save(owner, repo, branch, token) {
+                statusMessage = error
+                statusFailed = true
+            } else {
+                statusMessage = "prefs.saved".localized
+                statusFailed = false
+            }
+        }
+        .task {
+            if oauth.repositories.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                await oauth.loadRepositories(token: token)
+            }
+            if let match = oauth.repositories.first(where: { $0.owner == owner && $0.name == repo }) {
+                selectedRepo = match.fullName
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var oauthPane: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Button(oauth.isAuthorizing ? "prefs.oauthCancel".localized : "prefs.oauthLogin".localized) {
                     if oauth.isAuthorizing {
@@ -1266,6 +1313,22 @@ private struct GitHubConfigSection: View {
                 .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
                 .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || oauth.isLoadingRepositories)
             }
+            if FeaturedWallpaperCatalog.isValidRepositoryName(owner), FeaturedWallpaperCatalog.isValidRepositoryName(repo) {
+                Text("prefs.currentRepo".localized(owner, repo, branch.isEmpty ? FeaturedWallpaperCatalog.defaultBranch : branch))
+                    .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            HStack(spacing: 8) {
+                Button("prefs.createRepo".localized) { openURL("https://github.com/new") }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var manualPane: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 field("prefs.owner", text: $owner)
                 field("prefs.repo", text: $repo)
@@ -1290,32 +1353,6 @@ private struct GitHubConfigSection: View {
                     }
                 }
                 .buttonStyle(StudioButtonStyle(colors: colors, role: .primary))
-            }
-            if !statusMessage.isEmpty {
-                Text(statusMessage)
-                    .font(.system(size: StudioLayout.caption))
-                    .foregroundColor(statusFailed ? .red : colors.muted)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .onChange(of: selectedRepo) { fullName in
-            guard let selected = oauth.repositories.first(where: { $0.fullName == fullName }) else { return }
-            owner = selected.owner
-            repo = selected.name
-            branch = selected.defaultBranch
-            if let error = save(owner, repo, branch, token) {
-                statusMessage = error
-                statusFailed = true
-            } else {
-                statusMessage = "prefs.saved".localized
-                statusFailed = false
-            }
-        }
-        .task {
-            if oauth.repositories.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                await oauth.loadRepositories(token: token)
             }
         }
     }

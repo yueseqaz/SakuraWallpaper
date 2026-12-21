@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v2.1.1`
+Current version: `v2.1.2`
 
 [Chinese Documentation](README_CN.md)
 
@@ -93,7 +93,7 @@ Downloads are saved to the folder selected in **Preferences → Featured Wallpap
 
 The **Wallpaper Upload** page in the sidebar lets you pick local images or videos, edit title/ID/tags, and publish them directly to the configured GitHub repository. Images get a generated 2048 px WebP preview; videos get a WebP poster plus a short H.264 motion preview. The app then creates a `wallpapers-*` Release, uploads the original and preview assets, and updates `wallpaper-source/catalog.json`.
 
-Under **Preferences → GitHub Repository & Uploads**, click **Sign in with GitHub** (OAuth Device Flow), enter the verification code in the browser, then choose a repository; the username and default branch are filled automatically. Manual repository fields and a `repo`-scoped Personal Access Token remain available as a fallback. Tokens are stored locally in preferences, not the Keychain. Featured Wallpapers reads from the same configured repository and branch, falling back to the official repository when no repository is configured; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
+Under **Preferences → GitHub Repository & Uploads**, two tabs are available: **GitHub Sign In** uses OAuth Device Flow — enter the verification code in the browser, then choose a repository, and the username and default branch are filled automatically; **Manual Setup** lets you enter repository details and a `repo`-scoped Personal Access Token manually. Tokens are stored locally in preferences, not the Keychain. Featured Wallpapers reads from the same configured repository and branch, falling back to the official repository when no repository is configured; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
 
 ### System Desktop Sync Behavior
 

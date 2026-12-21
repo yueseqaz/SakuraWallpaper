@@ -260,11 +260,15 @@
 "prefs.general" = "Appearance & Language";
 "prefs.behavior" = "Launch & Behavior";
 "prefs.github" = "GitHub Repository & Uploads";
-"prefs.githubGuide" = "Use Sign in with GitHub to authorize and pick a repository automatically, or fill in the fields below manually.\n1. Create or fork a GitHub repository with a README (an empty repository gets a default wallpaper-source/catalog.json on first upload).\n2. Generate a Personal Access Token with repo scope.\n3. Fill in the fields below, save, then publish from Wallpaper Upload.";
 "prefs.owner" = "Repository Owner";
 "prefs.repo" = "Repository Name";
 "prefs.branch" = "Branch";
 "prefs.token" = "Personal Access Token";
+"prefs.tabOAuth" = "GitHub Sign In";
+"prefs.tabManual" = "Manual Setup";
+"prefs.githubGuideOAuth" = "Click the button below to sign in with GitHub, enter the code in your browser, then choose the repository to publish to. No token entry is needed.";
+"prefs.githubGuideManual" = "Enter the repository details and a Personal Access Token with repo scope, then save the configuration.";
+"prefs.currentRepo" = "Current repository: %@/%@ · branch %@";
 "prefs.oauthLogin" = "Sign in with GitHub";
 "prefs.oauthCancel" = "Cancel Authorization";
 "prefs.oauthRequesting" = "Requesting a GitHub verification code…";
