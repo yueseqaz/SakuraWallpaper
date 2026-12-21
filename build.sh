@@ -40,6 +40,7 @@ SOURCES=(
     Sources/SakuraWallpaper/StudioPreviewSurface.swift
     Sources/SakuraWallpaper/FeaturedWallpaperBrowser.swift
     Sources/SakuraWallpaper/WebPEncoder.swift
+    Sources/SakuraWallpaper/UpdateChecker.swift
     Sources/SakuraWallpaper/WallpaperUploaderView.swift
     Sources/SakuraWallpaper/AboutWindowController.swift
     Sources/SakuraWallpaper/AppDelegate.swift
@@ -70,14 +71,31 @@ if [ ! -f "${BINARY}_arm64" ]; then
 fi
 
 echo "Compiling for x86_64 (Intel)..."
-SWIFT_COMPAT="$SDK_PATH/usr/lib/swift/macosx/libswiftCompatibility56.a"
-if lipo -info "$SWIFT_COMPAT" 2>/dev/null | grep -q "x86_64"; then
-  swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
+SWIFTC_PATH=$(xcrun --find swiftc)
+SWIFT_COMPAT_TOOLCHAIN=$(cd "$(dirname "$SWIFTC_PATH")/.." && pwd)/lib/swift/macosx/libswiftCompatibility56.a
+SWIFT_COMPAT_SDK="$SDK_PATH/usr/lib/swift/macosx/libswiftCompatibility56.a"
+CAN_BUILD_X86=0
+for compat in "$SWIFT_COMPAT_TOOLCHAIN" "$SWIFT_COMPAT_SDK"; do
+  if [ -f "$compat" ] && lipo -info "$compat" 2>/dev/null | grep -q "x86_64"; then
+    CAN_BUILD_X86=1
+    break
+  fi
+done
+if [ "$CAN_BUILD_X86" = "1" ]; then
+  if ! swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
       -o "${BINARY}_x86_64" \
       "${SOURCES[@]}" \
-      "${FRAMEWORKS[@]}"
+      "${FRAMEWORKS[@]}"; then
+    echo "x86_64 compilation failed" >&2
+    if [ "${REQUIRE_UNIVERSAL:-0}" = "1" ]; then exit 1; fi
+    rm -f "${BINARY}_x86_64"
+  fi
 else
   echo "Skipping x86_64: installed Swift compatibility libraries are arm64-only."
+  if [ "${REQUIRE_UNIVERSAL:-0}" = "1" ]; then
+    echo "Universal binary is required, but x86_64 Swift compatibility libraries are unavailable." >&2
+    exit 1
+  fi
 fi
 
 echo "Creating universal binary..."

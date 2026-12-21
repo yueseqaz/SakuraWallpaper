@@ -21,4 +21,6 @@ jobs:
         run: swift test
 
       - name: Build app
+        env:
+          REQUIRE_UNIVERSAL: "1"
         run: ./build.sh

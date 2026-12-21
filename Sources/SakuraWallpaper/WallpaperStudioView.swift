@@ -123,6 +123,7 @@ private struct HorizontalWheelScrollHelper: NSViewRepresentable {
 
 struct WallpaperStudioView: View {
     @ObservedObject var model: WallpaperStudioModel
+    @ObservedObject private var updateChecker = UpdateChecker.shared
     @Environment(\.colorScheme) private var colorScheme
     @StudioState private var showRotation = false
     @StudioState private var showFit = false
@@ -184,9 +185,11 @@ struct WallpaperStudioView: View {
             }
             sidebarDestination(.featured, icon: .image, title: "featured.title")
             sidebarDestination(.uploader, icon: .folder, title: "upload.title")
-            sidebarDestination(.preferences, icon: .sliders, title: "studio.preferences")
+            sidebarDestination(.preferences, icon: .sliders, title: "studio.preferences",
+                               badge: updateChecker.availableUpdate != nil)
                 .keyboardShortcut(",", modifiers: .command)
-            sidebarDestination(.about, icon: .heart, title: "about.title")
+            sidebarDestination(.about, icon: .heart, title: "menu.about",
+                               badge: updateChecker.availableUpdate != nil)
         }
         .padding(.horizontal, 12)
         .padding(.top, 20)
@@ -194,13 +197,18 @@ struct WallpaperStudioView: View {
         .background(colors.panel)
     }
 
-    private func sidebarDestination(_ destination: WallpaperStudioModel.Workspace, icon: LucideIcon, title: String) -> some View {
+    private func sidebarDestination(_ destination: WallpaperStudioModel.Workspace, icon: LucideIcon, title: String,
+                                   badge: Bool = false) -> some View {
         let selected = model.workspace == destination
         return Button { model.workspace = destination } label: {
             HStack(spacing: 8) {
                 StudioIcon(icon)
                 Text(title.localized)
                 Spacer(minLength: 0)
+                if badge {
+                    Circle().fill(Color.red).frame(width: 7, height: 7)
+                        .accessibilityLabel("update.available".localized)
+                }
             }
         }
         .buttonStyle(StudioButtonStyle(colors: colors, role: selected ? .selected : .normal))
@@ -559,13 +567,62 @@ struct WallpaperStudioView: View {
                     }
                     preferencesCard("update.title") {
                         cardRow {
-                            HStack(spacing: 12) {
-                                Text("update.detail".localized)
-                                    .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                                Button("update.check".localized, action: model.checkForUpdates)
-                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("update.detail".localized)
+                                            .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let update = updateChecker.availableUpdate {
+                                            HStack(spacing: 6) {
+                                                Circle().fill(Color.red).frame(width: 7, height: 7)
+                                                Text("update.availableBadge".localized(update.version))
+                                                    .font(.system(size: StudioLayout.caption, weight: .medium))
+                                                    .foregroundColor(colors.accentText)
+                                            }
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if updateChecker.isChecking { ProgressView().controlSize(.small) }
+                                    Button("update.check".localized, action: model.checkForUpdates)
+                                        .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                                        .disabled(updateChecker.isChecking)
+                                }
+                                if let update = updateChecker.availableUpdate {
+                                    if !update.notes.isEmpty {
+                                        ScrollView {
+                                            Text(update.notes)
+                                                .font(.system(size: StudioLayout.caption))
+                                                .foregroundColor(colors.text)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .textSelection(.enabled)
+                                        }
+                                        .frame(maxHeight: 90)
+                                        .padding(8)
+                                        .background(colors.control, in: RoundedRectangle(cornerRadius: StudioLayout.thumbRadius))
+                                    }
+                                    HStack(spacing: 8) {
+                                        Button(updateChecker.isDownloading ? "update.downloading".localized : "update.download".localized) {
+                                            UpdateChecker.shared.downloadAndOpen(update, from: model.window)
+                                        }
+                                        .buttonStyle(StudioButtonStyle(colors: colors, role: .primary))
+                                        .disabled(updateChecker.isDownloading)
+                                        Button("update.openRelease".localized) {
+                                            NSWorkspace.shared.open(update.htmlURL)
+                                        }
+                                        .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                                        Spacer(minLength: 0)
+                                        if updateChecker.isDownloading {
+                                            Text("\(Int((updateChecker.downloadProgress * 100).rounded()))%")
+                                                .font(.system(size: StudioLayout.caption, design: .monospaced))
+                                                .foregroundColor(colors.muted)
+                                        }
+                                    }
+                                    if updateChecker.isDownloading {
+                                        ProgressView(value: updateChecker.downloadProgress)
+                                            .progressViewStyle(.linear)
+                                    }
+                                }
                             }
                         }
                     }
@@ -676,10 +733,33 @@ struct WallpaperStudioView: View {
                     cardRow {
                         HStack(spacing: 12) {
                             Text("about.versionLabel".localized)
+                            if updateChecker.availableUpdate != nil {
+                                Circle().fill(Color.red).frame(width: 7, height: 7)
+                            }
                             Spacer(minLength: 0)
                             Text("about.versionAndBuild".localized(version, build))
                                 .font(.system(size: StudioLayout.body, design: .monospaced))
                                 .foregroundColor(colors.muted)
+                        }
+                    }
+                    if let update = updateChecker.availableUpdate {
+                        cardRow {
+                            HStack(spacing: 8) {
+                                Circle().fill(Color.red).frame(width: 8, height: 8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("update.availableBadge".localized(update.version))
+                                        .fontWeight(.semibold)
+                                    if !update.notes.isEmpty {
+                                        Text(update.notes)
+                                            .font(.system(size: StudioLayout.caption))
+                                            .foregroundColor(colors.muted)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Button("update.viewUpdate".localized) { model.checkForUpdates() }
+                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                            }
                         }
                     }
                     cardRow {
@@ -1174,6 +1254,10 @@ private struct GitHubConfigSection: View {
     @StudioState private var statusFailed = false
     @StudioState private var selectedRepo = ""
     @StudioState private var mode = 0
+    @StudioState private var showCreateRepo = false
+    @StudioState private var newRepoName = ""
+    @StudioState private var newRepoPrivate = false
+    @StudioState private var creatingRepo = false
     @StateObject private var oauth = GitHubOAuthSession()
 
     init(colors: StudioColors, initialOwner: String, initialRepo: String, initialBranch: String,
@@ -1229,7 +1313,10 @@ private struct GitHubConfigSection: View {
         }
         .task {
             if oauth.repositories.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                await oauth.loadRepositories(token: token)
+                if let effective = await GitHubTokenStore.validToken() {
+                    if effective != token { token = effective }
+                    await oauth.loadRepositories(token: effective)
+                }
             }
             if let match = oauth.repositories.first(where: { $0.owner == owner && $0.name == repo }) {
                 selectedRepo = match.fullName
@@ -1261,6 +1348,16 @@ private struct GitHubConfigSection: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if !token.isEmpty {
+                    Button("prefs.signOut".localized) {
+                        oauth.signOut()
+                        token = ""
+                        selectedRepo = ""
+                        statusMessage = "prefs.signedOut".localized
+                        statusFailed = false
+                    }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                }
             }
             if oauth.isAuthorizing {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1308,7 +1405,11 @@ private struct GitHubConfigSection: View {
                 .disabled(oauth.repositories.isEmpty)
                 Spacer(minLength: 0)
                 Button("prefs.loadRepos".localized) {
-                    Task { await oauth.loadRepositories(token: token) }
+                    Task {
+                        let effective = await GitHubTokenStore.validToken() ?? token.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if effective != token { token = effective }
+                        await oauth.loadRepositories(token: effective)
+                    }
                 }
                 .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
                 .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || oauth.isLoadingRepositories)
@@ -1319,11 +1420,43 @@ private struct GitHubConfigSection: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             HStack(spacing: 8) {
-                Button("prefs.createRepo".localized) { openURL("https://github.com/new") }
+                Button("prefs.createRepo".localized) { showCreateRepo.toggle() }
                     .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                    .popover(isPresented: $showCreateRepo, arrowEdge: .bottom) { createRepoForm }
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    private var createRepoForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("prefs.createRepoTitle".localized).fontWeight(.semibold)
+            TextField("prefs.repoName".localized, text: $newRepoName)
+                .textFieldStyle(.roundedBorder)
+            Toggle("prefs.privateRepo".localized, isOn: $newRepoPrivate)
+            HStack {
+                Spacer(minLength: 0)
+                Button("alert.cancel".localized) { showCreateRepo = false }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                Button(creatingRepo ? "prefs.creating".localized : "prefs.create".localized) {
+                    creatingRepo = true
+                    let name = newRepoName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Task {
+                        if let created = await oauth.createRepository(name: name, isPrivate: newRepoPrivate) {
+                            selectedRepo = created.fullName
+                            newRepoName = ""
+                            showCreateRepo = false
+                        }
+                        creatingRepo = false
+                    }
+                }
+                .buttonStyle(StudioButtonStyle(colors: colors, role: .primary))
+                .disabled(newRepoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || creatingRepo)
+            }
+        }
+        .padding(12)
+        .frame(width: 280)
+        .background(colors.panel)
     }
 
     @ViewBuilder
@@ -1342,6 +1475,15 @@ private struct GitHubConfigSection: View {
                     .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
                 Button("prefs.createToken".localized) { openURL("https://github.com/settings/tokens/new?scopes=repo&description=SakuraWallpaper%20Upload") }
                     .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                if !token.isEmpty {
+                    Button("prefs.clearToken".localized) {
+                        token = ""
+                        GitHubTokenStore.clear()
+                        statusMessage = "prefs.signedOut".localized
+                        statusFailed = false
+                    }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                }
                 Spacer(minLength: 0)
                 Button("prefs.saveConfig".localized) {
                     if let error = save(owner, repo, branch, token) {

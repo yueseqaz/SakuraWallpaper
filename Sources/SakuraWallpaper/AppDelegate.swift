@@ -20,6 +20,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Self.installEditingMenu()
         wallpaperManager = WallpaperManager()
         setupStatusBar()
+        UpdateChecker.shared.scheduleSilentCheck()
 
         SettingsManager.shared.runCleanSlateInitIfNeeded()
         LegacyWallpaperSelection.restoreIfNeeded()

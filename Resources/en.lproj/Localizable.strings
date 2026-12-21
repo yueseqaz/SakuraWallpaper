@@ -216,6 +216,13 @@
 
 // Updates
 "update.check" = "Check for Updates";
+"update.download" = "Download Update";
+"update.downloading" = "Downloading Update…";
+"update.availableBadge" = "New version v%@ available";
+"update.notes" = "Release Notes";
+"update.viewUpdate" = "View Update";
+"update.downloadFailed" = "Update Download Failed";
+"update.downloadFailed.message" = "Couldn’t download the update. Please try again later or download it from Releases.";
 "update.title" = "Software Updates";
 "update.detail" = "Check for a newer version of SakuraWallpaper";
 "update.available" = "Update Available";
@@ -284,6 +291,14 @@
 "prefs.chooseRepoPlaceholder" = "Choose a repository";
 "prefs.loadRepos" = "Refresh Repositories";
 "prefs.noRepos" = "No repositories found. Create one on GitHub first.";
+"prefs.signOut" = "Sign Out of GitHub";
+"prefs.signedOut" = "Signed out of GitHub";
+"prefs.clearToken" = "Clear Token";
+"prefs.createRepoTitle" = "Create GitHub Repository";
+"prefs.repoName" = "Repository Name";
+"prefs.privateRepo" = "Private Repository";
+"prefs.create" = "Create";
+"prefs.creating" = "Creating…";
 "prefs.createRepo" = "Create Repo";
 "prefs.createToken" = "Create Token";
 "prefs.saveConfig" = "Save Config";

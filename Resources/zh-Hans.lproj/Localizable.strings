@@ -216,6 +216,13 @@
 
 // 更新
 "update.check" = "检查更新";
+"update.download" = "下载更新";
+"update.downloading" = "正在下载更新…";
+"update.availableBadge" = "发现新版本 v%@";
+"update.notes" = "更新内容";
+"update.viewUpdate" = "查看更新";
+"update.downloadFailed" = "下载更新失败";
+"update.downloadFailed.message" = "无法下载更新包，请稍后重试或前往 Releases 手动下载。";
 "update.title" = "软件更新";
 "update.detail" = "检查 SakuraWallpaper 是否有新版本";
 "update.available" = "发现新版本";
@@ -284,6 +291,14 @@
 "prefs.chooseRepoPlaceholder" = "请选择要使用的仓库";
 "prefs.loadRepos" = "刷新仓库列表";
 "prefs.noRepos" = "没有找到可用仓库，请先在 GitHub 上创建仓库。";
+"prefs.signOut" = "退出 GitHub 登录";
+"prefs.signedOut" = "已退出 GitHub 登录";
+"prefs.clearToken" = "清空 Token";
+"prefs.createRepoTitle" = "新建 GitHub 仓库";
+"prefs.repoName" = "仓库名称";
+"prefs.privateRepo" = "私有仓库";
+"prefs.create" = "创建";
+"prefs.creating" = "正在创建…";
 "prefs.createRepo" = "创建仓库";
 "prefs.createToken" = "创建 Token";
 "prefs.saveConfig" = "保存配置";

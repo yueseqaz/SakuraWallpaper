@@ -65,6 +65,7 @@ jobs:
 
       - name: Build DMG
         env:
+          REQUIRE_UNIVERSAL: "1"
           APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: ./build.sh dmg
 
@@ -99,7 +100,7 @@ jobs:
       - name: Update project version and Homebrew Cask
         env:
           APP_VERSION: ${{ steps.version.outputs.app_version }}
-          SYNC_PROJECT_VERSION: ${{ github.event_name == 'workflow_dispatch' }}
+          SYNC_PROJECT_VERSION: "true"
         shell: bash
         run: |
           cask_sha256="$(shasum -a 256 SakuraWallpaper.dmg | awk '{print $1}')"

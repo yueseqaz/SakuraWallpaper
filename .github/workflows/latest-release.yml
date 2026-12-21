@@ -33,6 +33,7 @@ jobs:
 
       - name: Build DMG
         env:
+          REQUIRE_UNIVERSAL: "1"
           APP_VERSION: "main.${{ github.run_number }}"
         run: ./build.sh dmg
 

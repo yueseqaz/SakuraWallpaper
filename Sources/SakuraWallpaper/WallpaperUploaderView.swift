@@ -7,24 +7,96 @@ import UniformTypeIdentifiers
 
 // MARK: - Token storage
 
+enum GitHubOAuthConfig {
+    static let clientID = "Ov23li8Iz8B0NPQVolM8"
+}
+
 enum GitHubTokenStore {
     private static let key = "sakurawallpaper_github_token"
+    private static let refreshKey = "sakurawallpaper_github_refresh_token"
+    private static let expiresAtKey = "sakurawallpaper_github_token_expires_at"
 
     static func read() -> String {
         UserDefaults.standard.string(forKey: key) ?? ""
     }
 
-    static func save(_ token: String) {
+    static func refreshToken() -> String {
+        UserDefaults.standard.string(forKey: refreshKey) ?? ""
+    }
+
+    static func save(_ token: String, refreshToken: String? = nil, expiresIn: Int? = nil) {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            UserDefaults.standard.removeObject(forKey: key)
+            clear()
+            return
+        }
+        UserDefaults.standard.set(trimmed, forKey: key)
+        if let refreshToken {
+            let trimmedRefresh = refreshToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedRefresh.isEmpty { UserDefaults.standard.removeObject(forKey: refreshKey) }
+            else { UserDefaults.standard.set(trimmedRefresh, forKey: refreshKey) }
         } else {
-            UserDefaults.standard.set(trimmed, forKey: key)
+            UserDefaults.standard.removeObject(forKey: refreshKey)
+        }
+        if let expiresIn, expiresIn > 0 {
+            UserDefaults.standard.set(Date().timeIntervalSince1970 + Double(expiresIn), forKey: expiresAtKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: expiresAtKey)
         }
     }
 
-    static func delete() {
+    static func clear() {
         UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: refreshKey)
+        UserDefaults.standard.removeObject(forKey: expiresAtKey)
+    }
+
+    static func delete() {
+        clear()
+    }
+
+    /// Returns a usable access token, refreshing it first when the OAuth token has expired.
+    static func validToken() async -> String? {
+        let token = read()
+        guard !token.isEmpty else { return nil }
+        let expiresAt = UserDefaults.standard.double(forKey: expiresAtKey)
+        let refresh = refreshToken()
+        if expiresAt > 0, Date().timeIntervalSince1970 >= expiresAt - 60, !refresh.isEmpty {
+            if let renewed = await renew(refreshToken: refresh) { return renewed }
+            clear()
+            return nil
+        }
+        return token
+    }
+
+    private static func renew(refreshToken: String) async -> String? {
+        guard let url = URL(string: "https://github.com/login/oauth/access_token") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("SakuraWallpaper", forHTTPHeaderField: "User-Agent")
+        let fields = [
+            "client_id": GitHubOAuthConfig.clientID,
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+        ]
+        var pairs: [String] = []
+        for (key, value) in fields {
+            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
+            let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value
+            pairs.append(encodedKey + "=" + encodedValue)
+        }
+        request.httpBody = Data(pairs.joined(separator: "&").utf8)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let accessToken = json["access_token"] as? String, !accessToken.isEmpty else { return nil }
+        let newRefresh = json["refresh_token"] as? String ?? refreshToken
+        let expiresIn = json["expires_in"] as? Int
+        save(accessToken, refreshToken: newRefresh, expiresIn: expiresIn)
+        return accessToken
     }
 }
 
@@ -42,8 +114,6 @@ struct GitHubRepository: Identifiable, Equatable {
 
 @MainActor
 final class GitHubOAuthSession: ObservableObject {
-    static let clientID = "Ov23li8Iz8B0NPQVolM8"
-
     @Published private(set) var isAuthorizing = false
     @Published private(set) var userCode: String?
     @Published private(set) var verificationURL: URL?
@@ -62,7 +132,7 @@ final class GitHubOAuthSession: ObservableObject {
         verificationURL = nil
         errorMessage = ""
         statusMessage = "prefs.oauthRequesting".localized
-        let clientID = Self.clientID
+        let clientID = GitHubOAuthConfig.clientID
         pollTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -84,8 +154,8 @@ final class GitHubOAuthSession: ObservableObject {
                     case .slowDown:
                         interval += 5
                         continue
-                    case let .token(accessToken):
-                        GitHubTokenStore.save(accessToken)
+                    case let .token(accessToken, refreshToken, expiresIn):
+                        GitHubTokenStore.save(accessToken, refreshToken: refreshToken, expiresIn: expiresIn)
                         let userLogin = try await GitHubDeviceFlow.currentUser(token: accessToken)
                         try Task.checkCancellation()
                         self.login = userLogin
@@ -123,16 +193,52 @@ final class GitHubOAuthSession: ObservableObject {
     }
 
     func loadRepositories(token: String) async {
-        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { return }
+        let supplied = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        var effective = supplied
+        if !supplied.isEmpty, GitHubTokenStore.read() == supplied,
+           let valid = await GitHubTokenStore.validToken() {
+            effective = valid
+        }
+        guard !effective.isEmpty else { return }
         isLoadingRepositories = true
         defer { isLoadingRepositories = false }
         do {
-            repositories = try await GitHubDeviceFlow.repositories(token: token)
+            repositories = try await GitHubDeviceFlow.repositories(token: effective)
             if repositories.isEmpty { statusMessage = "prefs.noRepos".localized }
-            if login == nil { login = try? await GitHubDeviceFlow.currentUser(token: token) }
+            if login == nil { login = try? await GitHubDeviceFlow.currentUser(token: effective) }
         } catch {
             errorMessage = "prefs.oauthFailed".localized(error.localizedDescription)
+        }
+    }
+
+    func signOut() {
+        pollTask?.cancel()
+        pollTask = nil
+        GitHubTokenStore.clear()
+        isAuthorizing = false
+        userCode = nil
+        verificationURL = nil
+        statusMessage = ""
+        errorMessage = ""
+        login = nil
+        repositories = []
+    }
+
+    func createRepository(name: String, isPrivate: Bool) async -> GitHubRepository? {
+        guard let token = await GitHubTokenStore.validToken() else {
+            errorMessage = "prefs.oauthFailed".localized("missing token")
+            return nil
+        }
+        do {
+            let created = try await GitHubDeviceFlow.createRepository(name: name, isPrivate: isPrivate, token: token)
+            repositories.removeAll { $0.fullName == created.fullName }
+            repositories.insert(created, at: 0)
+            if login == nil { login = created.owner }
+            errorMessage = ""
+            return created
+        } catch {
+            errorMessage = "prefs.oauthFailed".localized(error.localizedDescription)
+            return nil
         }
     }
 
@@ -161,10 +267,14 @@ private enum GitHubDeviceFlow {
 
     private struct TokenResponse: Decodable {
         let accessToken: String?
+        let refreshToken: String?
+        let expiresIn: Int?
         let error: String?
         let errorDescription: String?
         enum CodingKeys: String, CodingKey {
             case accessToken = "access_token"
+            case refreshToken = "refresh_token"
+            case expiresIn = "expires_in"
             case error
             case errorDescription = "error_description"
         }
@@ -180,7 +290,7 @@ private enum GitHubDeviceFlow {
 
     enum PollResult {
         case pending, slowDown, denied, expired
-        case token(String)
+        case token(String, String?, Int?)
         case failed(String)
     }
 
@@ -233,7 +343,9 @@ private enum GitHubDeviceFlow {
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
         ])
         let response = try JSONDecoder().decode(TokenResponse.self, from: data)
-        if let token = response.accessToken, !token.isEmpty { return .token(token) }
+        if let token = response.accessToken, !token.isEmpty {
+            return .token(token, response.refreshToken, response.expiresIn)
+        }
         switch response.error {
         case "authorization_pending": return .pending
         case "slow_down": return .slowDown
@@ -265,6 +377,34 @@ private enum GitHubDeviceFlow {
             let isPrivate = item["private"] as? Bool ?? false
             return GitHubRepository(fullName: fullName, owner: ownerLogin, name: name, defaultBranch: branch, isPrivate: isPrivate)
         }
+    }
+
+    static func createRepository(name: String, isPrivate: Bool, token: String) async throws -> GitHubRepository {
+        guard let url = URL(string: "https://api.github.com/user/repos") else { throw GitHubUploadError.message("Invalid URL") }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("SakuraWallpaper", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "name": name, "private": isPrivate, "auto_init": true,
+        ])
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+            throw GitHubUploadError.message(message ?? "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+        guard let item = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fullName = item["full_name"] as? String,
+              let owner = item["owner"] as? [String: Any], let ownerLogin = owner["login"] as? String,
+              let name = item["name"] as? String else {
+            throw GitHubUploadError.message("Invalid repository response")
+        }
+        let branch = item["default_branch"] as? String ?? FeaturedWallpaperCatalog.defaultBranch
+        let privateFlag = item["private"] as? Bool ?? isPrivate
+        return GitHubRepository(fullName: fullName, owner: ownerLogin, name: name, defaultBranch: branch, isPrivate: privateFlag)
     }
 
     private static func authorizedData(_ urlString: String, token: String) async throws -> Data {
@@ -436,28 +576,31 @@ final class WallpaperUploaderModel: ObservableObject {
             errorMessage = validationMessage
             return
         }
-        let token = GitHubTokenStore.read()
-        guard !token.isEmpty else { errorMessage = "upload.needsConfig".localized; return }
         let owner = settings.githubOwner, repo = settings.githubRepo
         let branch = settings.githubBranch.isEmpty ? FeaturedWallpaperCatalog.defaultBranch : settings.githubBranch
-        guard let feed = FeaturedWallpaperCatalog.feedURL(owner: owner, repo: repo, branch: branch) else {
+        guard FeaturedWallpaperCatalog.feedURL(owner: owner, repo: repo, branch: branch) != nil else {
             errorMessage = "upload.needsConfig".localized
             return
         }
-        _ = feed
-        let client = GitHubClient(token: token, owner: owner, repo: repo, branch: branch)
         let snapshots = drafts
         isUploading = true
         uploadProgress = 0
         statusMessage = "upload.uploading".localized
         Task { [weak self] in
+            guard let self else { return }
+            guard let token = await GitHubTokenStore.validToken() else {
+                self.isUploading = false
+                self.statusMessage = ""
+                self.errorMessage = "upload.needsConfig".localized
+                return
+            }
+            let client = GitHubClient(token: token, owner: owner, repo: repo, branch: branch)
             do {
                 _ = try await Self.publish(drafts: snapshots, client: client, progress: { [weak self] message in
                     self?.statusMessage = message
                 }, uploadProgress: { [weak self] value in
                     self?.uploadProgress = min(1, max(0, value))
                 })
-                guard let self else { return }
                 self.isUploading = false
                 self.uploadProgress = 1
                 self.statusMessage = "upload.published".localized(snapshots.count, owner, repo)
@@ -465,7 +608,6 @@ final class WallpaperUploaderModel: ObservableObject {
                 self.studio?.didPublishFeaturedWallpapers()
                 self.reloadConfiguration()
             } catch {
-                guard let self else { return }
                 self.isUploading = false
                 self.uploadProgress = 0
                 self.statusMessage = ""
