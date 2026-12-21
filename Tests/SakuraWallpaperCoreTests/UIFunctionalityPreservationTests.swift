@@ -269,7 +269,7 @@ final class UIFunctionalityPreservationTests: XCTestCase {
             URL(fileURLWithPath: "/tmp/animation.gif"),
             URL(fileURLWithPath: "/tmp/unsupported.txt")
         ]
-        let expectedTypes: [MediaType] = [.video, .image, .video, .unsupported]
+        let expectedTypes: [MediaType] = [.video, .image, .gif, .unsupported]
         for (url, expectedType) in zip(testURLs, expectedTypes) {
             let detectedType = MediaType.detect(url)
             XCTAssertEqual(detectedType, expectedType,
