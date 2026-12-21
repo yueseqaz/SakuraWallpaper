@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v2.1.2`
+Current version: `v2.1.3`
 
 [Chinese Documentation](README_CN.md)
 
