@@ -60,6 +60,20 @@
   ],
   "wallpapers" : [
     {
+      "bytes" : 34730800,
+      "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261221-213953\/wallpaper-20261221-213949-1.original.mp4",
+      "height" : 2160,
+      "id" : "wallpaper-20261221-213949-1",
+      "preview" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261221-213953\/wallpaper-20261221-213949-1.preview.webp",
+      "sha256" : "52dc6ceeca6259756db09086be34414615456cd811df62e361dd2b1f6804cb92",
+      "tags" : [
+        "anime",
+        "video"
+      ],
+      "title" : "二次元-动态壁纸",
+      "width" : 3756
+    },
+    {
       "bytes" : 7220742,
       "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261218-164513\/wallpaper-20261218-164502-1.original.png",
       "height" : 1440,
