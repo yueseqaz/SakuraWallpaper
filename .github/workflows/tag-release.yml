@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-and-publish-release:
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Checkout
@@ -32,7 +32,7 @@ jobs:
       - name: Set up Homebrew dependencies
         run: |
           brew update
-          brew install create-dmg
+          brew install create-dmg webp
 
       - name: Set up Python
         uses: actions/setup-python@v5
