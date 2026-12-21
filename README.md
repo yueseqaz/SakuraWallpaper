@@ -36,7 +36,7 @@ Sakura first.
 
 ![Main Window](img/Sakurawallpaper1.jpeg)
 
-![Status Bar Menu](img/Sakurawallpaper2.jpeg)
+![Preferences](img/Sakurawallpaper2.jpeg)
 
 ![SakuraWallpaper Demo](img/video.gif)
 

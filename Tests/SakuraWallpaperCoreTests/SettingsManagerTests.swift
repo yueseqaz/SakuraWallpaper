@@ -133,7 +133,7 @@ final class SettingsManagerTests: XCTestCase {
     func testOriginalDesktopRecordRoundTripPerScreen() {
         let record = OriginalDesktopRecord(
             imagePath: "/tmp/original.jpg",
-            imageScalingRawValue: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
+            imageScalingRawValue: Int(NSImageScaling.scaleProportionallyUpOrDown.rawValue),
             allowClipping: true,
             fillColorData: try! NSKeyedArchiver.archivedData(
                 withRootObject: NSColor.systemBlue,

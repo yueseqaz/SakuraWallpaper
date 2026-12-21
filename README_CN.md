@@ -36,7 +36,7 @@ Sakura 至上。
 
 ![主窗口](img/Sakurawallpaper1.jpeg)
 
-![状态栏菜单](img/Sakurawallpaper2.jpeg)
+![偏好设置](img/Sakurawallpaper2.jpeg)
 
 ![SakuraWallpaper Demo](img/video.gif)
 
