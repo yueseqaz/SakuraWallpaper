@@ -1,116 +1,117 @@
 {
-  "schema" : 1,
-  "tags" : [
+  "schema": 1,
+  "tags": [
     {
-      "id" : "sakura",
-      "names" : {
-        "en" : "Sakura",
-        "zh-Hans" : "樱花"
+      "id": "sakura",
+      "names": {
+        "en": "Sakura",
+        "zh-Hans": "樱花"
       }
     },
     {
-      "id" : "nature",
-      "names" : {
-        "en" : "Nature",
-        "zh-Hans" : "自然"
+      "id": "nature",
+      "names": {
+        "en": "Nature",
+        "zh-Hans": "自然"
       }
     },
     {
-      "id" : "city",
-      "names" : {
-        "en" : "City",
-        "zh-Hans" : "城市"
+      "id": "city",
+      "names": {
+        "en": "City",
+        "zh-Hans": "城市"
       }
     },
     {
-      "id" : "night",
-      "names" : {
-        "en" : "Night",
-        "zh-Hans" : "夜景"
+      "id": "night",
+      "names": {
+        "en": "Night",
+        "zh-Hans": "夜景"
       }
     },
     {
-      "id" : "minimal",
-      "names" : {
-        "en" : "Minimal",
-        "zh-Hans" : "极简"
+      "id": "minimal",
+      "names": {
+        "en": "Minimal",
+        "zh-Hans": "极简"
       }
     },
     {
-      "id" : "anime",
-      "names" : {
-        "en" : "Anime",
-        "zh-Hans" : "动漫"
+      "id": "anime",
+      "names": {
+        "en": "Anime",
+        "zh-Hans": "动漫"
       }
     },
     {
-      "id" : "video",
-      "names" : {
-        "en" : "Video",
-        "zh-Hans" : "视频"
+      "id": "video",
+      "names": {
+        "en": "Video",
+        "zh-Hans": "视频"
       }
     },
     {
-      "id" : "portrait",
-      "names" : {
-        "en" : "Portrait",
-        "zh-Hans" : "人像"
+      "id": "portrait",
+      "names": {
+        "en": "Portrait",
+        "zh-Hans": "人像"
       }
     }
   ],
-  "wallpapers" : [
+  "wallpapers": [
     {
-      "bytes" : 34730800,
-      "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261221-213953\/wallpaper-20261221-213949-1.original.mp4",
-      "height" : 2160,
-      "id" : "wallpaper-20261221-213949-1",
-      "preview" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261221-213953\/wallpaper-20261221-213949-1.preview.webp",
-      "sha256" : "52dc6ceeca6259756db09086be34414615456cd811df62e361dd2b1f6804cb92",
-      "tags" : [
+      "bytes": 34730800,
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-20261221-213953/wallpaper-20261221-213949-1.original.mp4",
+      "height": 2160,
+      "id": "wallpaper-20261221-213949-1",
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-20261221-213953/wallpaper-20261221-213949-1.preview.webp",
+      "sha256": "52dc6ceeca6259756db09086be34414615456cd811df62e361dd2b1f6804cb92",
+      "tags": [
         "anime",
         "video"
       ],
-      "title" : "二次元-动态壁纸",
-      "width" : 3756
+      "title": "二次元-动态壁纸",
+      "width": 3756,
+      "previewVideo": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-20261221-213953/wallpaper-20261221-213949-1.preview.mp4"
     },
     {
-      "bytes" : 7220742,
-      "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261218-164513\/wallpaper-20261218-164502-1.original.png",
-      "height" : 1440,
-      "id" : "wallpaper-20261218-164502-1",
-      "preview" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-20261218-164513\/wallpaper-20261218-164502-1.preview.webp",
-      "sha256" : "00353fa3e0c643829c6365eb868bcb4777a540faa5ca2b8b5eb9f3eb0f967cc3",
-      "tags" : [
+      "bytes": 7220742,
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-20261218-164513/wallpaper-20261218-164502-1.original.png",
+      "height": 1440,
+      "id": "wallpaper-20261218-164502-1",
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-20261218-164513/wallpaper-20261218-164502-1.preview.webp",
+      "sha256": "00353fa3e0c643829c6365eb868bcb4777a540faa5ca2b8b5eb9f3eb0f967cc3",
+      "tags": [
         "anime"
       ],
-      "title" : "wallhaven-3q6m6y_2560x1440",
-      "width" : 2560
+      "title": "wallhaven-3q6m6y_2560x1440",
+      "width": 2560
     },
     {
-      "bytes" : 2902428,
-      "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-2026.12.18-3\/winter-ice.original.jpg",
-      "height" : 2160,
-      "id" : "winter-ice",
-      "preview" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-2026.12.18-3\/winter-ice.preview.webp",
-      "sha256" : "b2967f8c263bc1b7a62a27d1cdc38c4a759e15afc3f77ab9cbbcf7af5ede7259",
-      "tags" : [
+      "bytes": 2902428,
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/winter-ice.original.jpg",
+      "height": 2160,
+      "id": "winter-ice",
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/winter-ice.preview.webp",
+      "sha256": "b2967f8c263bc1b7a62a27d1cdc38c4a759e15afc3f77ab9cbbcf7af5ede7259",
+      "tags": [
         "nature"
       ],
-      "title" : "冬季冰面",
-      "width" : 4095
+      "title": "冬季冰面",
+      "width": 4095
     },
     {
-      "bytes" : 1118966,
-      "download" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-2026.12.18-3\/indoor-portrait.original.jpg",
-      "height" : 2160,
-      "id" : "indoor-portrait",
-      "preview" : "https:\/\/github.com\/yueseqaz\/SakuraWallpaper\/releases\/download\/wallpapers-2026.12.18-3\/indoor-portrait.preview.webp",
-      "sha256" : "7832a402bcedade11fe136f2130142e870b4491b390424d9982b1de9abc87bce",
-      "tags" : [
+      "bytes": 1118966,
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/indoor-portrait.original.jpg",
+      "height": 2160,
+      "id": "indoor-portrait",
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/indoor-portrait.preview.webp",
+      "sha256": "7832a402bcedade11fe136f2130142e870b4491b390424d9982b1de9abc87bce",
+      "tags": [
         "portrait"
       ],
-      "title" : "室内人像",
-      "width" : 4080
+      "title": "室内人像",
+      "width": 4080
     }
   ]
 }
