@@ -81,6 +81,8 @@
 "menu.status.perScreen" = "Per-Screen Rotation";
 "menu.status.rotating" = "Rotating: %@";
 "menu.status.file" = "File: %@";
+"menu.status.pausedManual" = "Paused: %@";
+"menu.status.pausedAuto" = "Eco Paused: %@";
 "menu.pause" = "Pause";
 "menu.resume" = "Resume";
 "menu.pauseAll" = "Pause Playback";

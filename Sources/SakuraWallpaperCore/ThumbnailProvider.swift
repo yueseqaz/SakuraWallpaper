@@ -10,6 +10,7 @@ final class ThumbnailProvider {
 
     private let cache = NSCache<NSString, NSImage>()
     private let imageQueue = DispatchQueue(label: "com.sakura.wallpaper.thumbnail.image", qos: .userInitiated, attributes: .concurrent)
+    private let imageLimiter = AsyncWorkLimiter(maxConcurrent: 3)
     private let videoLimiter = AsyncWorkLimiter(maxConcurrent: 2)
 
     private init() {
@@ -40,9 +41,17 @@ final class ThumbnailProvider {
 
     private func requestImageThumbnail(for url: URL, size: NSSize, cacheKey: NSString, completion: @escaping (NSImage?) -> Void) {
         let token = PerformanceMonitor.shared.begin("thumbnail.image")
-        imageQueue.async { [weak self] in
-            guard let self else { return }
+        imageLimiter.schedule { [weak self] finish in
+            guard let self else { finish(); return }
+            self.imageQueue.async {
+                defer { finish() }
+                self.generateImageThumbnail(for: url, size: size, cacheKey: cacheKey, completion: completion, token: token)
+            }
+        }
+    }
 
+    private func generateImageThumbnail(for url: URL, size: NSSize, cacheKey: NSString,
+                                        completion: @escaping (NSImage?) -> Void, token: UUID) {
             let maxPixelSize = max(Int(size.width), Int(size.height)) * 2
             let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                            kCGImageSourceCreateThumbnailWithTransform: true,
@@ -60,7 +69,6 @@ final class ThumbnailProvider {
             self.cache.setObject(image, forKey: cacheKey, cost: Self.cacheCost(for: cgImage))
             PerformanceMonitor.shared.end(token, extra: "result=ok path=\(url.lastPathComponent)")
             DispatchQueue.main.async { completion(image) }
-        }
     }
 
     private func requestVideoThumbnail(for url: URL, size: NSSize, cacheKey: NSString, completion: @escaping (NSImage?) -> Void) {

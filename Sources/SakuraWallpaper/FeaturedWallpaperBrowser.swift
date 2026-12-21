@@ -26,7 +26,7 @@ final class FeaturedWallpaperBrowser: ObservableObject {
     private var reloadGeneration = 0
     private var pendingVideoPreviews: [String: Task<(url: URL, temporary: Bool)?, Never>] = [:]
     private var downloadTask: Task<Void, Never>?
-    private let imageCache = NSCache<NSURL, NSImage>()
+    private let imageCache = NSCache<NSString, NSImage>()
 
     init(studio: WallpaperStudioModel?, settings: SettingsManager = .shared) {
         self.studio = studio
@@ -39,7 +39,7 @@ final class FeaturedWallpaperBrowser: ObservableObject {
         if let legacy = appCache?.appendingPathComponent("FeaturedOriginals", isDirectory: true) {
             try? FileManager.default.removeItem(at: legacy)
         }
-        imageCache.totalCostLimit = 128 * 1024 * 1024
+        imageCache.totalCostLimit = 64 * 1024 * 1024
         enforceCacheLimit()
     }
 
@@ -118,13 +118,14 @@ final class FeaturedWallpaperBrowser: ObservableObject {
     /// Browsing uses a locally generated 2048 px display JPEG derived from the verified original.
     /// That keeps browsing sharp while storing a fraction of the original file size; the full
     /// original is only fetched and kept when the user explicitly downloads it.
-    func image(for item: FeaturedWallpaperCatalog.Wallpaper) async -> NSImage? {
-        let key = item.download as NSURL
+    func image(for item: FeaturedWallpaperCatalog.Wallpaper, maxPixel: Int) async -> NSImage? {
+        let pixelSize = min(2048, max(320, maxPixel))
+        let key = "\(item.download.absoluteString)#\(pixelSize)" as NSString
         if let cached = imageCache.object(forKey: key) { return cached }
 
         if let displayFile = cachedDisplayFile(for: item) {
             if let decoded = await Task.detached(priority: .utility, operation: {
-                FeaturedWallpaperDecoder.previewImage(from: displayFile, media: .image, maxPixel: 2048)
+                FeaturedWallpaperDecoder.previewImage(from: displayFile, media: .image, maxPixel: pixelSize)
             }).value {
                 let result = NSImage(cgImage: decoded, size: .zero)
                 imageCache.setObject(result, forKey: key, cost: decoded.bytesPerRow * decoded.height)
@@ -165,7 +166,7 @@ final class FeaturedWallpaperBrowser: ObservableObject {
         let directory = displayCacheDirectory
         let prepared: (CGImage?, Bool) = await Task.detached(priority: .utility, operation: {
             if isPreview {
-                guard let decoded = FeaturedWallpaperDecoder.previewImage(from: downloaded.file, media: media, maxPixel: 2048) else {
+                guard let decoded = FeaturedWallpaperDecoder.previewImage(from: downloaded.file, media: media, maxPixel: pixelSize) else {
                     return (nil, false)
                 }
                 var wrote = false
@@ -185,7 +186,7 @@ final class FeaturedWallpaperBrowser: ObservableObject {
                 return (decoded, wrote)
             }
             guard FeaturedWallpaperFile.integrityMatches(downloaded.file, bytes: item.bytes, sha256: item.sha256),
-                  let decoded = FeaturedWallpaperDecoder.previewImage(from: downloaded.file, media: media, maxPixel: 2048) else {
+                  let decoded = FeaturedWallpaperDecoder.previewImage(from: downloaded.file, media: media, maxPixel: pixelSize) else {
                 return (nil, false)
             }
             var wrote = false
@@ -287,14 +288,6 @@ final class FeaturedWallpaperBrowser: ObservableObject {
               values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return url
-    }
-
-    func prefetchVideoPreview(for item: FeaturedWallpaperCatalog.Wallpaper) async {
-        guard item.previewVideo != nil, cacheLimitBytes > 0 else { return }
-        if cachedVideoPreviewURL(for: item) != nil { return }
-        if let result = await videoPreview(for: item), result.temporary {
-            try? FileManager.default.removeItem(at: result.url)
-        }
     }
 
     /// Downloads the short muted preview clip for a video wallpaper. Returns a temporary

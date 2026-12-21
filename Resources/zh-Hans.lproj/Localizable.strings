@@ -81,6 +81,8 @@
 "menu.status.perScreen" = "分屏轮播";
 "menu.status.rotating" = "轮播中: %@";
 "menu.status.file" = "当前文件: %@";
+"menu.status.pausedManual" = "已暂停: %@";
+"menu.status.pausedAuto" = "省电暂停: %@";
 "menu.pause" = "暂停";
 "menu.resume" = "恢复";
 "menu.pauseAll" = "暂停播放";

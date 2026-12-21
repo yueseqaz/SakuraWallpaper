@@ -928,11 +928,13 @@ private struct FeaturedWallpaperPane: View {
             buckets[index].append(item)
             heights[index] += columnWidth / Self.aspectRatio(for: item) + 58
         }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let decodePixelSize = min(2048, max(480, Int((columnWidth * scale).rounded(.up))))
         return HStack(alignment: .top, spacing: spacing) {
             ForEach(buckets.indices, id: \.self) { index in
                 LazyVStack(spacing: spacing) {
                     ForEach(buckets[index]) { item in
-                        FeaturedWallpaperCard(item: item, browser: browser, colors: colors)
+                        FeaturedWallpaperCard(item: item, browser: browser, colors: colors, maxPixel: decodePixelSize)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
@@ -950,6 +952,7 @@ private struct FeaturedWallpaperCard: View {
     let item: FeaturedWallpaperCatalog.Wallpaper
     @ObservedObject var browser: FeaturedWallpaperBrowser
     let colors: StudioColors
+    let maxPixel: Int
     @StudioState private var image: NSImage?
     @StudioState private var isLoading = true
     @StudioState private var hovering = false
@@ -1014,11 +1017,10 @@ private struct FeaturedWallpaperCard: View {
             if inside { startVideoPreview() } else { stopVideoPreview() }
         }
         .onDisappear { stopVideoPreview() }
-        .task(id: item.download) {
+        .task(id: "\(item.download.absoluteString)#\(maxPixel)") {
             isLoading = image == nil
-            image = await browser.image(for: item)
+            image = await browser.image(for: item, maxPixel: maxPixel)
             isLoading = false
-            if isVideo { await browser.prefetchVideoPreview(for: item) }
         }
     }
 

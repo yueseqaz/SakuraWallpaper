@@ -293,8 +293,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if let id = firstID, let url = wallpaperManager.currentFile(for: id) {
                 let config = SettingsManager.shared.screenConfig(for: id)
                 let rotating = wallpaperManager.playlist(for: id).count > 1 && config.isRotationEnabled
-                let key = rotating ? "menu.status.rotating" : "menu.status.file"
-                statusMenuItem.title = key.localized(url.lastPathComponent) + " (\(stateLabel))"
+                let shortName = Self.menuDisplayName(for: url)
+                switch wallpaperManager.playbackStatus {
+                case .playing:
+                    let key = rotating ? "menu.status.rotating" : "menu.status.file"
+                    statusMenuItem.title = key.localized(shortName)
+                case .pausedManual:
+                    statusMenuItem.title = "menu.status.pausedManual".localized(shortName)
+                case .pausedAuto:
+                    statusMenuItem.title = "menu.status.pausedAuto".localized(shortName)
+                case .stopped:
+                    statusMenuItem.title = "menu.status".localized("ui.notSet".localized)
+                }
                 if rotating && config.isShuffleMode {
                     statusMenuItem.image = LucideIcon.shuffle.image(at: 14, accessibilityDescription: "ui.shuffleMode".localized)
                 }
@@ -302,6 +312,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 statusMenuItem.title = "menu.status".localized(stateLabel)
             }
         }
+    }
+
+    private static func menuDisplayName(for url: URL) -> String {
+        let base = url.deletingPathExtension().lastPathComponent
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "…" }
+        if trimmed.count <= 8 { return trimmed }
+        return String(trimmed.prefix(8)) + "…"
     }
 
     @objc func showAbout() {
