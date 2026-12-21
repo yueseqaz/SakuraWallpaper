@@ -9,6 +9,7 @@ enum LucideIcon: String, CaseIterable {
     case laptop
     case monitor
     case image
+    case folder
     case expand = "maximize"
     case previous = "skip-back"
     case next = "skip-forward"
@@ -20,8 +21,6 @@ enum LucideIcon: String, CaseIterable {
     case chevronDown = "chevron-down"
     case list
     case plus
-    case globe
-    case arrowLeft = "arrow-left"
     case refresh = "refresh-cw"
     case download
 

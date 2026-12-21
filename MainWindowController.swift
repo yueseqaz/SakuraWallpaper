@@ -39,7 +39,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func windowDidDeminiaturize(_ notification: Notification) { studio.setPreviewVisible(true) }
     func windowWillClose(_ notification: Notification) {
         studio.setPreviewVisible(false)
-        studio.closeOnlineBrowser()
         studio.closeFeaturedBrowser()
     }
 
@@ -87,7 +86,11 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
         var newScreenPolicy: New_Screen_Policy
         var appearance: AppearanceMode
         var language: String
-        var onlineWallpaperDirectory: URL
+        var featuredWallpaperDirectory: URL
+        var featuredCacheLimitMB: Int
+        var githubOwner: String
+        var githubRepo: String
+        var githubBranch: String
 
         init(_ settings: SettingsManager) {
             launchAtLogin = settings.launchAtLogin
@@ -96,7 +99,11 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
             newScreenPolicy = settings.newScreenPolicy
             appearance = settings.appearanceMode
             language = settings.language
-            onlineWallpaperDirectory = settings.onlineWallpaperDirectory
+            featuredWallpaperDirectory = settings.featuredWallpaperDirectory
+            featuredCacheLimitMB = settings.featuredCacheLimitMB
+            githubOwner = settings.githubOwner
+            githubRepo = settings.githubRepo
+            githubBranch = settings.githubBranch
         }
     }
 
@@ -109,7 +116,7 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
     @Published private(set) var state = Snapshot()
     @Published private(set) var preferences: Preferences
     @Published private(set) var media = Media.none
-    enum Workspace { case display, online, featured }
+    enum Workspace { case display, featured, uploader, preferences }
     @Published var workspace = Workspace.display {
         didSet { updatePreview() }
     }
@@ -124,20 +131,8 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
     private var previewToken = UUID()
     private var ownedPlayer: AVPlayer?
     private var endObserver: NSObjectProtocol?
-    private var browser: OnlineWallpaperBrowser?
     private var featured: FeaturedWallpaperBrowser?
-
-    @MainActor func onlineBrowser() -> OnlineWallpaperBrowser {
-        if let browser { return browser }
-        let browser = OnlineWallpaperBrowser(studio: self)
-        self.browser = browser
-        return browser
-    }
-
-    @MainActor func closeOnlineBrowser() {
-        if workspace == .online { workspace = .display }
-        browser?.close()
-    }
+    private var uploader: WallpaperUploaderModel?
 
     @MainActor func featuredBrowser() -> FeaturedWallpaperBrowser {
         if let featured { return featured }
@@ -149,6 +144,17 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
     @MainActor func closeFeaturedBrowser() {
         if workspace == .featured { workspace = .display }
         featured?.close()
+    }
+
+    @MainActor func uploaderModel() -> WallpaperUploaderModel {
+        if let uploader { return uploader }
+        let uploader = WallpaperUploaderModel(studio: self)
+        self.uploader = uploader
+        return uploader
+    }
+
+    @MainActor func didPublishFeaturedWallpapers() {
+        featuredBrowser().repositoryChanged()
     }
 
     init(manager: WallpaperManager) {
@@ -208,8 +214,7 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
 
     func selectDisplay(_ id: String) {
         selectedID = id
-        // A display click is also the direct route back from the online workspace.
-        // Keep the browser alive so its tabs and history are available when reopened.
+        // A display click also returns to the display workspace from Featured or Preferences.
         refresh()
         if workspace != .display { workspace = .display }
     }
@@ -262,30 +267,69 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
         }
     }
 
-    func addOnlineWallpaper(_ url: URL, to id: String) -> Bool {
+    func addFeaturedWallpaper(_ url: URL, to id: String) -> Bool {
         add([url], to: id, activateIfEmpty: false, presentsErrors: false)
     }
 
-    func applyOnlineWallpaper(_ url: URL, to id: String) -> Bool {
+    func applyFeaturedWallpaper(_ url: URL, to id: String) -> Bool {
         guard add([url], to: id, selectAdded: true) else { return false }
         selectDisplay(id)
         return true
     }
 
-    func chooseOnlineWallpaperDirectory() {
+    func openFeaturedWallpaperDirectory() {
+        let directory = settings.featuredWallpaperDirectory
+        do {
+            if !FileManager.default.fileExists(atPath: directory.path) {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            NSWorkspace.shared.open(directory)
+        } catch {
+            showError(error)
+        }
+    }
+
+    @MainActor func setGitHubConfig(owner: String, repo: String, branch: String, token: String) -> String? {
+        let trimmedOwner = owner.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedRepo = repo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawBranch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBranch = rawBranch.isEmpty ? FeaturedWallpaperCatalog.defaultBranch : rawBranch
+        guard FeaturedWallpaperCatalog.isValidRepositoryName(trimmedOwner),
+              FeaturedWallpaperCatalog.isValidRepositoryName(trimmedRepo),
+              FeaturedWallpaperCatalog.isValidBranch(trimmedBranch) else {
+            return "prefs.invalidRepo".localized
+        }
+        let changed = settings.githubOwner != trimmedOwner || settings.githubRepo != trimmedRepo || settings.githubBranch != trimmedBranch
+        settings.githubOwner = trimmedOwner
+        settings.githubRepo = trimmedRepo
+        settings.githubBranch = trimmedBranch
+        GitHubTokenStore.save(token)
+        if changed { featuredBrowser().repositoryChanged() }
+        uploaderModel().reloadConfiguration()
+        refresh()
+        return nil
+    }
+
+    @MainActor func setFeaturedCacheLimit(_ megabytes: Int) {
+        settings.featuredCacheLimitMB = max(0, megabytes)
+        featuredBrowser().updateCacheLimit()
+        refresh()
+    }
+
+    func chooseFeaturedWallpaperDirectory() {
         guard let window else { return }
         let panel = NSOpenPanel()
-        panel.title = "online.downloadLocation".localized
-        panel.prompt = "online.chooseFolder".localized
+        panel.title = "featured.downloadLocation".localized
+        panel.prompt = "featured.chooseFolder".localized
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        let current = settings.onlineWallpaperDirectory
+        let current = settings.featuredWallpaperDirectory
         if FileManager.default.fileExists(atPath: current.path) { panel.directoryURL = current }
         panel.beginSheetModal(for: window.attachedSheet ?? window) { [weak self, weak panel] response in
             guard response == .OK, let self, let url = panel?.url else { return }
-            self.settings.onlineWallpaperDirectory = url
+            self.settings.featuredWallpaperDirectory = url
             self.refresh()
         }
     }

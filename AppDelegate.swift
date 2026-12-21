@@ -30,7 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // The status-item menu is not a main menu. Register standard edit shortcuts with
-    // the app so AppKit can route them to the focused text field or WebKit view.
+    // the app so AppKit can route them to the focused text field or text view.
     static func installEditingMenu() {
         let mainMenu = NSMenu()
         mainMenu.addItem(NSMenuItem()) // AppKit reserves the first item for the application menu.

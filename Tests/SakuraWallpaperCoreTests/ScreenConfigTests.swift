@@ -64,10 +64,36 @@ final class ScreenConfigTests: XCTestCase {
         XCTAssertTrue(restored.hasSavedWallpaper)
     }
 
-    func testOnlineDownloadDirectoryPersists() {
-        let selected = URL(fileURLWithPath: "/tmp/Wallpapers/Online", isDirectory: true)
-        settings.onlineWallpaperDirectory = selected
-        XCTAssertEqual(SettingsManager(defaults: defaults).onlineWallpaperDirectory, selected.standardizedFileURL)
+    func testFeaturedDownloadDirectoryPersists() {
+        let selected = URL(fileURLWithPath: "/tmp/Wallpapers/Featured", isDirectory: true)
+        settings.featuredWallpaperDirectory = selected
+        XCTAssertEqual(SettingsManager(defaults: defaults).featuredWallpaperDirectory, selected.standardizedFileURL)
+    }
+
+    func testFeaturedCacheLimitPersists() {
+        XCTAssertEqual(SettingsManager(defaults: defaults).featuredCacheLimitMB, 256)
+        settings.featuredCacheLimitMB = 256
+        XCTAssertEqual(SettingsManager(defaults: defaults).featuredCacheLimitMB, 256)
+        settings.featuredCacheLimitMB = -1
+        XCTAssertEqual(SettingsManager(defaults: defaults).featuredCacheLimitMB, 0)
+    }
+
+    func testGitHubRepositoryConfigurationPersistsWithDefaults() {
+        let fresh = SettingsManager(defaults: defaults)
+        XCTAssertEqual(fresh.githubOwner, "")
+        XCTAssertEqual(fresh.githubRepo, "")
+        XCTAssertEqual(fresh.githubBranch, "")
+        settings.githubOwner = " me "; settings.githubRepo = " my-repo "; settings.githubBranch = " feature "
+        let saved = SettingsManager(defaults: defaults)
+        XCTAssertEqual(saved.githubOwner, "me")
+        XCTAssertEqual(saved.githubRepo, "my-repo")
+        XCTAssertEqual(saved.githubBranch, "feature")
+        XCTAssertEqual(saved.configuredGitHubOwner, "me")
+        XCTAssertEqual(saved.configuredGitHubRepo, "my-repo")
+        XCTAssertEqual(saved.configuredGitHubBranch, "feature")
+        settings.githubOwner = "bad owner"; settings.githubBranch = "../bad"
+        XCTAssertEqual(SettingsManager(defaults: defaults).configuredGitHubOwner, FeaturedWallpaperCatalog.defaultOwner)
+        XCTAssertEqual(SettingsManager(defaults: defaults).configuredGitHubBranch, FeaturedWallpaperCatalog.defaultBranch)
     }
 
     // MARK: - Test 1: Default config field values

@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v1.0.3`
+Current version: `v2.0.0`
 
 [Chinese Documentation](README_CN.md)
 
@@ -19,7 +19,8 @@ Sakura first.
 - Set videos (MP4, MOV, GIF) or images (PNG, JPG, HEIC, WebP) as desktop wallpaper
 - **System Desktop Sync**: Images are applied directly as the system desktop picture; videos sync the currently playing frame to the system desktop on wallpaper changes and lock/screen saver start
 - **Wallpaper List**: Add one or more files, preview them in a thumbnail grid, and rotate through the list automatically
-- **Online Wallpapers**: Browse 哲风壁纸 and add your own HTTPS wallpaper sites. Download wallpapers into the selected display’s list.
+- **Featured Wallpapers**: Browse originals by tag from the configured GitHub repository, loading cached 2048 px WebP previews
+- **Wallpaper Upload Kit**: Pick local images or videos, generate previews, and publish to your own GitHub repository
 - **Per-Screen Independent Rotation**: Each display can save its own wallpaper list, interval, and shuffle setting
 - **Synchronized Linking**: Linked displays share a wallpaper list and switch wallpapers together
 - **Mission Control Resilience**: Wallpapers seamlessly span across all virtual spaces and instantly recover during monitor reattachments
@@ -78,19 +79,19 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 2. Click a thumbnail to apply that wallpaper. To take it out of the list without deleting the file, right-click it and choose **Remove from List**.
 3. With two or more wallpapers, use **Rotation Settings** to adjust the interval, turn on **Shuffle**, or disable rotation.
 4. Click the link icon at the right of a display row to share a wallpaper list and rotation settings.
-5. Open **Preferences** to set battery-saving behavior, language, or how new displays are configured.
+5. Open the **Preferences** page in the sidebar to check for software updates, set battery-saving behavior, language, cache settings, or how new displays are configured.
 
 Existing single-wallpaper and folder configurations are migrated to a saved list when available. The list does not watch folders for new files.
 
-### Online Wallpapers
-
-Select a display and open **Online Wallpapers** in the sidebar. Click **+** to add an HTTPS wallpaper site; entering `example.com` automatically supplies the HTTPS scheme. Added sites are remembered and open in their own tabs without an address bar. Right-click a custom tab to remove it. Use the site’s download controls, or click **Save an Image from This Page** in the toolbar and then click an image the page is already showing. This saves the displayed rendition, which may be a preview rather than the original. Site sign-in requirements and download limits still apply.
-
-Downloaded media is saved to the folder selected in **Preferences → Online Wallpaper Downloads** and added to the display’s list without switching the current wallpaper. Click **Set as Wallpaper** or select its thumbnail to apply it. The default folder is `~/Library/Application Support/SakuraWallpaper/Online Wallpapers`.
-
 ### Featured Wallpapers
 
-Open **Featured Wallpapers** in the sidebar and browse the project’s collection by tag. Downloads go to the same folder and are added to the selected display’s list without changing its wallpaper. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
+Open **Featured Wallpapers** in the sidebar and browse the project’s collection by tag. Wallpapers are shown as large images in a natural-aspect-ratio masonry layout loaded from the original files rather than thumbnails. Downloads are saved to the folder selected in **Preferences → Featured Wallpaper Downloads** (default `~/Library/Application Support/SakuraWallpaper/Featured Wallpapers`) and added to the selected display’s list without changing its wallpaper; click **Set as Wallpaper** or its library thumbnail to apply it. Preferences also includes **Open Folder** to open the current download directory. Publishing generates a high-quality 2048 px WebP browsing preview for each wallpaper; the feed only downloads and caches that preview, and the full original is saved only on an explicit download. Older entries without a preview fall back to deriving a local display cache from the original. The display cache uses least-recently-used eviction with a default 256 MB limit, configurable in Preferences with a clear-cache button. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
+
+### Wallpaper Upload Kit
+
+The **Wallpaper Upload Kit** page in the sidebar lets you pick local images or videos, edit title/ID/tags, and publish them directly to the configured GitHub repository: it generates a 2048 px WebP preview, creates a `wallpapers-*` Release, uploads the original and preview assets, and updates `wallpaper-source/catalog.json` in the repository.
+
+Configure the repository owner, name, branch, and a Personal Access Token with `repo` scope under **Preferences → GitHub Repository & Uploads**. The token is stored locally in preferences. Featured Wallpapers also reads from the configured repository and branch; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
 
 ### System Desktop Sync Behavior
 
@@ -111,9 +112,9 @@ Open **Featured Wallpapers** in the sidebar and browse the project’s collectio
 - **Battery Saver** - Enable low-battery auto pause (<=20% and not charging)
 - **Next Wallpaper** - Includes `All Screens` plus per-screen next actions (shortcut `n` applies to all screens)
 - **Recent** - Apply a previously used file without replacing the wallpaper list
-- **Check for Updates** - Check GitHub Releases from the top-right button in the main window
+- **Software Updates** - Click **Check for Updates** in Preferences to check GitHub Releases
 
-Language is now managed in **Preferences**.
+Language and software update settings are now managed in **Preferences**.
 
 ## Fix "App is Damaged" Error
 

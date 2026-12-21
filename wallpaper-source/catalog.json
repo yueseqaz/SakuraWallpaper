@@ -60,6 +60,19 @@
   ],
   "wallpapers": [
     {
+      "id": "winter-ice",
+      "title": "冬季冰面",
+      "width": 4095,
+      "height": 2160,
+      "bytes": 2902428,
+      "tags": [
+        "nature"
+      ],
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/winter-ice.preview.webp",
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/winter-ice.original.jpg",
+      "sha256": "b2967f8c263bc1b7a62a27d1cdc38c4a759e15afc3f77ab9cbbcf7af5ede7259"
+    },
+    {
       "id": "indoor-portrait",
       "title": "室内人像",
       "width": 4080,
@@ -68,8 +81,8 @@
       "tags": [
         "portrait"
       ],
-      "thumbnail": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18/indoor-portrait.preview.jpg",
-      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18/indoor-portrait.original.jpg",
+      "preview": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/indoor-portrait.preview.webp",
+      "download": "https://github.com/yueseqaz/SakuraWallpaper/releases/download/wallpapers-2026.12.18-3/indoor-portrait.original.jpg",
       "sha256": "7832a402bcedade11fe136f2130142e870b4491b390424d9982b1de9abc87bce"
     }
   ]

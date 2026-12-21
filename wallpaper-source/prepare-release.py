@@ -8,10 +8,16 @@ from pathlib import Path
 import re
 import shutil
 
+try:
+    from PIL import Image, ImageOps
+except ImportError as error:
+    raise SystemExit("Pillow is required: python3 -m pip install pillow") from error
+
 SOURCE = Path(__file__).resolve().parent
 RELEASES = "https://github.com/yueseqaz/SakuraWallpaper/releases/download"
 WALLPAPER_MAX = 256 * 1024 * 1024
-THUMBNAIL_MAX = 2 * 1024 * 1024
+PREVIEW_MAX = 8 * 1024 * 1024
+PREVIEW_MAX_PIXEL = 2048
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp", ".tiff"}
 MEDIA_EXTENSIONS = IMAGE_EXTENSIONS | {".gif", ".mp4", ".m4v", ".mov"}
 
@@ -22,6 +28,21 @@ def checked_file(path, extensions, maximum):
     if not 0 < path.stat().st_size <= maximum:
         raise ValueError(f"File is empty or too large: {path}")
     return path
+
+
+def make_preview(source, destination):
+    with Image.open(source) as opened:
+        image = ImageOps.exif_transpose(opened)
+        if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+            rgb = Image.new("RGB", image.size, (255, 255, 255))
+            rgb.paste(image.convert("RGBA"), mask=image.convert("RGBA").getchannel("A"))
+            image = rgb
+        else:
+            image = image.convert("RGB")
+        image.thumbnail((PREVIEW_MAX_PIXEL, PREVIEW_MAX_PIXEL), Image.Resampling.LANCZOS)
+        image.save(destination, "WEBP", quality=85, method=6)
+    if not 0 < destination.stat().st_size <= PREVIEW_MAX:
+        raise ValueError(f"Generated preview is empty or too large: {destination}")
 
 
 def digest(path):
@@ -38,13 +59,14 @@ def prepare(manifest, tag, output):
     catalog = json.loads((SOURCE / "catalog.json").read_text(encoding="utf-8"))
     entries = json.loads(manifest.read_text(encoding="utf-8"))
     if not isinstance(entries, list) or not 1 <= len(entries) <= 500:
-        raise ValueError("A batch must contain 1–500 wallpapers (two assets per wallpaper).")
+        raise ValueError("A batch must contain 1–500 wallpapers (an original and a generated WebP preview per wallpaper).")
     tags = {entry["id"] for entry in catalog["tags"]}
     for item in catalog["wallpapers"]:
-        if any(f"/{tag}/" in item[key] for key in ("thumbnail", "download")):
+        if f"/{tag}/" in item["download"]:
             raise ValueError("The catalog already uses that release tag; choose a fresh tag.")
     ids = set()
     uploads = []
+    preview_jobs = []
     records = []
     for entry in entries:
         ident = entry["id"]
@@ -58,14 +80,21 @@ def prepare(manifest, tag, output):
         if not isinstance(labels, list) or not labels or len(set(labels)) != len(labels) or not set(labels) <= tags:
             raise ValueError(f"{ident}: provide distinct tag IDs defined in catalog.json.")
         original = checked_file(manifest.parent / entry["file"], MEDIA_EXTENSIONS, WALLPAPER_MAX)
-        preview = checked_file(manifest.parent / entry["thumbnail"], IMAGE_EXTENSIONS, THUMBNAIL_MAX)
+        preview_source = entry.get("preview")
+        if preview_source is not None:
+            preview_source = checked_file(manifest.parent / preview_source, IMAGE_EXTENSIONS, WALLPAPER_MAX)
+        elif original.suffix.lower() in IMAGE_EXTENSIONS:
+            preview_source = original
+        else:
+            raise ValueError(f"{ident}: video wallpapers require an image 'preview' path.")
         original_name = f"{ident}.original{original.suffix.lower()}"
-        preview_name = f"{ident}.preview{preview.suffix.lower()}"
-        uploads.extend([(original, original_name), (preview, preview_name)])
+        preview_name = f"{ident}.preview.webp"
+        uploads.append((original, original_name))
+        preview_jobs.append((preview_source, preview_name))
         records.append({
             "id": ident, "title": title, "width": entry["width"], "height": entry["height"],
             "bytes": original.stat().st_size, "tags": labels,
-            "thumbnail": f"{RELEASES}/{tag}/{preview_name}",
+            "preview": f"{RELEASES}/{tag}/{preview_name}",
             "download": f"{RELEASES}/{tag}/{original_name}", "sha256": digest(original),
         })
     catalog["wallpapers"] = records + [item for item in catalog["wallpapers"] if item["id"] not in ids]
@@ -77,6 +106,8 @@ def prepare(manifest, tag, output):
     assets.mkdir()
     for source, filename in uploads:
         shutil.copyfile(source, assets / filename)
+    for source, filename in preview_jobs:
+        make_preview(source, assets / filename)
     # Detect accidental edits to a source file between hashing and copying.
     for record in records:
         copied = assets / record["download"].rsplit("/", 1)[-1]

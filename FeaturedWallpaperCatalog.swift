@@ -16,7 +16,7 @@ struct FeaturedWallpaperCatalog: Decodable {
         let height: Int
         let bytes: Int64
         let tags: [String]
-        let thumbnail: URL
+        let preview: URL?
         let download: URL
         let sha256: String
     }
@@ -25,11 +25,29 @@ struct FeaturedWallpaperCatalog: Decodable {
     let tags: [Tag]
     let wallpapers: [Wallpaper]
 
-    static let feed = URL(string: "https://raw.githubusercontent.com/yueseqaz/SakuraWallpaper/main/wallpaper-source/catalog.json")!
+    static let defaultOwner = "yueseqaz"
+    static let defaultRepo = "SakuraWallpaper"
+    static let defaultBranch = "main"
+    static let feed = feedURL(owner: defaultOwner, repo: defaultRepo, branch: defaultBranch)!
     static let maxCatalogBytes = 2 * 1024 * 1024
     static let maxWallpaperBytes: Int64 = 256 * 1024 * 1024
 
-    static func decode(_ data: Data) throws -> Self {
+    static func isValidRepositoryName(_ value: String) -> Bool {
+        value.range(of: "^[A-Za-z0-9_.-]+$", options: .regularExpression) != nil
+    }
+
+    static func isValidBranch(_ value: String) -> Bool {
+        guard value.range(of: "^[A-Za-z0-9._/-]+$", options: .regularExpression) != nil,
+              !value.hasPrefix("/"), !value.hasSuffix("/"), !value.contains("//"), !value.contains("..") else { return false }
+        return true
+    }
+
+    static func feedURL(owner: String, repo: String, branch: String) -> URL? {
+        guard isValidRepositoryName(owner), isValidRepositoryName(repo), isValidBranch(branch) else { return nil }
+        return URL(string: "https://raw.githubusercontent.com/\(owner)/\(repo)/\(branch)/wallpaper-source/catalog.json")
+    }
+
+    static func decode(_ data: Data, owner: String = defaultOwner, repo: String = defaultRepo) throws -> Self {
         guard data.count <= maxCatalogBytes else { throw InvalidCatalog() }
         let catalog = try JSONDecoder().decode(Self.self, from: data)
         let tagIDs = Set(catalog.tags.map(\.id))
@@ -41,8 +59,8 @@ struct FeaturedWallpaperCatalog: Decodable {
                   Self.isSlug(item.id) && !item.title.isEmpty && item.width > 0 && item.height > 0 &&
                   (1...maxWallpaperBytes).contains(item.bytes) && Set(item.tags).isSubset(of: tagIDs) &&
                   item.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil &&
-                  Self.isReleaseAsset(item.thumbnail) && Self.isReleaseAsset(item.download) &&
-                  MediaType.detect(item.download) != .unsupported && MediaType.detect(item.thumbnail) == .image
+                  Self.isReleaseAsset(item.download, owner: owner, repo: repo) && MediaType.detect(item.download) != .unsupported &&
+                  (item.preview.map { Self.isReleaseAsset($0, owner: owner, repo: repo) && MediaType.detect($0) == .image } ?? true)
               }) else { throw InvalidCatalog() }
         return catalog
     }
@@ -51,17 +69,30 @@ struct FeaturedWallpaperCatalog: Decodable {
         value.range(of: "^[a-z0-9][a-z0-9-]{0,63}$", options: .regularExpression) != nil
     }
 
-    static func isReleaseAsset(_ url: URL) -> Bool {
-        guard OnlineWallpaperSite.isSecureWebURL(url), url.host?.lowercased() == "github.com", (url.port ?? 443) == 443,
+    private static func isSecureWebURL(_ url: URL?) -> Bool {
+        guard let url, url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              let host = url.host, !host.isEmpty,
+              url.port.map({ (1...65535).contains($0) }) ?? true else { return false }
+        return true
+    }
+
+    static func isReleaseAsset(_ url: URL, owner: String = defaultOwner, repo: String = defaultRepo) -> Bool {
+        guard isValidRepositoryName(owner), isValidRepositoryName(repo),
+              isSecureWebURL(url), url.host?.lowercased() == "github.com", (url.port ?? 443) == 443,
               url.query == nil, url.fragment == nil else { return false }
         // Match the encoded path too, so no escape can turn into an extra path component.
         let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
-        return path.range(of: #"^/yueseqaz/SakuraWallpaper/releases/download/wallpapers-[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*$"#,
-                          options: .regularExpression) != nil
+        let prefix = "/\(owner)/\(repo)/releases/download/"
+        guard path.hasPrefix(prefix) else { return false }
+        let rest = path.dropFirst(prefix.count)
+        let parts = rest.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+        return parts[0].range(of: "^wallpapers-[a-zA-Z0-9][a-zA-Z0-9._-]*$", options: .regularExpression) != nil &&
+               parts[1].range(of: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$", options: .regularExpression) != nil
     }
 
     static func isReleaseCDN(_ url: URL) -> Bool {
-        guard OnlineWallpaperSite.isSecureWebURL(url), (url.port ?? 443) == 443 else { return false }
+        guard isSecureWebURL(url), (url.port ?? 443) == 443 else { return false }
         return ["release-assets.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host?.lowercased())
     }
 

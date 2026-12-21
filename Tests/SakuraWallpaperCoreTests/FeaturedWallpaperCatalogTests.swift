@@ -18,6 +18,7 @@ final class FeaturedWallpaperCatalogTests: XCTestCase {
         XCTAssertThrowsError(try FeaturedWallpaperCatalog.decode(fixture(bytes: 268_435_457)))
         XCTAssertThrowsError(try FeaturedWallpaperCatalog.decode(fixture(sha: "bad")))
         XCTAssertThrowsError(try FeaturedWallpaperCatalog.decode(fixture(schema: 2)))
+        XCTAssertThrowsError(try FeaturedWallpaperCatalog.decode(fixture(preview: "https://example.com/preview.webp")))
     }
 
     func testOnlyAcceptsThisRepositorysWallpaperReleaseAssets() throws {
@@ -33,13 +34,16 @@ final class FeaturedWallpaperCatalogTests: XCTestCase {
     }
 
     private func fixture(tags: [String] = ["sakura"], bytes: Int = 4096, sha: String = String(repeating: "0", count: 64),
-                         schema: Int = 1, download: String? = nil) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
+                         schema: Int = 1, download: String? = nil, preview: String? = nil) throws -> Data {
+        var wallpaper: [String: Any] = ["id": "sakura", "title": "Sakura Evening", "width": 3840, "height": 2160,
+                                        "tags": tags, "bytes": bytes, "sha256": sha, "download": download ?? asset]
+        if let preview { wallpaper["preview"] = preview } else {
+            wallpaper["preview"] = asset.replacingOccurrences(of: "original.jpg", with: "preview.webp")
+        }
+        return try JSONSerialization.data(withJSONObject: [
             "schema": schema,
             "tags": [["id": "sakura", "names": ["en": "Sakura", "zh-Hans": "樱花"]]],
-            "wallpapers": [["id": "sakura", "title": "Sakura Evening", "width": 3840, "height": 2160,
-                            "tags": tags, "bytes": bytes, "sha256": sha, "download": download ?? asset,
-                            "thumbnail": asset.replacingOccurrences(of: "original.jpg", with: "preview.jpg")]],
+            "wallpapers": [wallpaper],
         ])
     }
 }

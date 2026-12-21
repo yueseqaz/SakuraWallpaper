@@ -80,8 +80,11 @@ public class SettingsManager {
     private let newScreenPolicyKey       = "sakurawallpaper_new_screen_policy"
     private let appearanceModeKey        = "sakurawallpaper_appearance_mode"
     private let originalDesktopRecordsKey = "sakurawallpaper_original_desktop_records"
-    private let onlineWallpaperDirectoryKey = "sakurawallpaper_online_wallpaper_directory"
-    private let onlineWallpaperSitesKey = "sakurawallpaper_online_wallpaper_sites"
+    private let featuredWallpaperDirectoryKey = "sakurawallpaper_featured_wallpaper_directory"
+    private let featuredCacheLimitMBKey = "sakurawallpaper_featured_cache_limit_mb"
+    private let githubOwnerKey = "sakurawallpaper_github_owner"
+    private let githubRepoKey = "sakurawallpaper_github_repo"
+    private let githubBranchKey = "sakurawallpaper_github_branch"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -225,24 +228,50 @@ public class SettingsManager {
         set { defaults.set(newValue, forKey: syncDesktopWallpaperKey) }
     }
 
-    var customOnlineWallpaperSites: [OnlineWallpaperSite] {
+    var featuredWallpaperDirectory: URL {
         get {
-            let addresses = defaults.stringArray(forKey: onlineWallpaperSitesKey) ?? []
-            var seen = Set<URL>([OnlineWallpaperSite.hao.home])
-            return addresses.compactMap(OnlineWallpaperSite.userSite).filter { seen.insert($0.home).inserted }
-        }
-        set { defaults.set(newValue.map { $0.home.absoluteString }, forKey: onlineWallpaperSitesKey) }
-    }
-
-    var onlineWallpaperDirectory: URL {
-        get {
-            if let path = defaults.string(forKey: onlineWallpaperDirectoryKey), path.hasPrefix("/") {
+            if let path = defaults.string(forKey: featuredWallpaperDirectoryKey), path.hasPrefix("/") {
                 return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
             }
             return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-                "Library/Application Support/SakuraWallpaper/Online Wallpapers", isDirectory: true)
+                "Library/Application Support/SakuraWallpaper/Featured Wallpapers", isDirectory: true)
         }
-        set { defaults.set(newValue.standardizedFileURL.path, forKey: onlineWallpaperDirectoryKey) }
+        set { defaults.set(newValue.standardizedFileURL.path, forKey: featuredWallpaperDirectoryKey) }
+    }
+
+    var featuredCacheLimitMB: Int {
+        get {
+            guard defaults.object(forKey: featuredCacheLimitMBKey) != nil else { return 256 }
+            return max(0, defaults.integer(forKey: featuredCacheLimitMBKey))
+        }
+        set { defaults.set(max(0, newValue), forKey: featuredCacheLimitMBKey) }
+    }
+
+    var githubOwner: String {
+        get { defaults.string(forKey: githubOwnerKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: githubOwnerKey) }
+    }
+
+    var githubRepo: String {
+        get { defaults.string(forKey: githubRepoKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: githubRepoKey) }
+    }
+
+    var githubBranch: String {
+        get { defaults.string(forKey: githubBranchKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: githubBranchKey) }
+    }
+
+    var configuredGitHubOwner: String {
+        FeaturedWallpaperCatalog.isValidRepositoryName(githubOwner) ? githubOwner : FeaturedWallpaperCatalog.defaultOwner
+    }
+
+    var configuredGitHubRepo: String {
+        FeaturedWallpaperCatalog.isValidRepositoryName(githubRepo) ? githubRepo : FeaturedWallpaperCatalog.defaultRepo
+    }
+
+    var configuredGitHubBranch: String {
+        FeaturedWallpaperCatalog.isValidBranch(githubBranch) ? githubBranch : FeaturedWallpaperCatalog.defaultBranch
     }
 
     var wallpaperHistory: [String] {

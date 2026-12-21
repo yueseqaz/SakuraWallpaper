@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Resolve the property wrapper explicitly; the macOS 27 CLT SDK also declares a
@@ -5,7 +6,7 @@ import SwiftUI
 typealias StudioState<Value> = SwiftUI.State<Value>
 
 // Radix Colors 3.0.0 (MIT, see Resources/Radix-LICENSE.txt). The preview uses the same sRGB steps.
-private struct StudioColors {
+struct StudioColors {
     let dark: Bool
     private func color(_ light: UInt32, _ darkValue: UInt32) -> Color { Self.rgb(dark ? darkValue : light) }
     private static func rgb(_ value: UInt32, alpha: Double = 1) -> Color {
@@ -39,7 +40,7 @@ private struct StudioColors {
     static let photoBorder = rgb(0xFFFFFF, alpha: 0.3) // White A5
 }
 
-private enum StudioLayout {
+enum StudioLayout {
     static let caption: CGFloat = 12
     static let body: CGFloat = 14
     static let title: CGFloat = 24
@@ -50,10 +51,78 @@ private enum StudioLayout {
     static let thumbInset: CGFloat = 2
 }
 
+/// Routes vertical mouse-wheel scrolling over a horizontal list to the horizontal axis,
+/// while keeping the SwiftUI scroll view free of visible scrollers.
+private struct HorizontalWheelScrollHelper: NSViewRepresentable {
+    final class Coordinator {
+        weak var scrollView: NSScrollView?
+        var monitor: Any?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        observe(view, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        observe(nsView, coordinator: context.coordinator)
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+        coordinator.monitor = nil
+        coordinator.scrollView = nil
+    }
+
+    private func observe(_ view: NSView, coordinator: Coordinator) {
+        DispatchQueue.main.async { [weak view, weak coordinator] in
+            guard let view, let coordinator, let scrollView = Self.enclosingScrollView(from: view) else { return }
+            Self.attach(scrollView, coordinator: coordinator)
+        }
+    }
+
+    private static func enclosingScrollView(from view: NSView) -> NSScrollView? {
+        var current = view.superview
+        while let view = current {
+            if let scrollView = view as? NSScrollView { return scrollView }
+            current = view.superview
+        }
+        return nil
+    }
+
+    private static func attach(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        if coordinator.scrollView === scrollView, coordinator.monitor != nil { return }
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+        coordinator.scrollView = scrollView
+        scrollView.hasHorizontalScroller = false
+        scrollView.hasVerticalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak scrollView] event in
+            guard let scrollView, let window = scrollView.window, event.window === window else { return event }
+            let point = scrollView.convert(event.locationInWindow, from: nil)
+            guard scrollView.bounds.contains(point) else { return event }
+            let deltaX = event.scrollingDeltaX
+            let deltaY = event.scrollingDeltaY
+            // Horizontal swipes continue through the native scroll view.
+            guard abs(deltaY) > abs(deltaX) else { return event }
+            let clipView = scrollView.contentView
+            let maxX = max(0, (scrollView.documentView?.frame.width ?? 0) - clipView.bounds.width)
+            let step = event.hasPreciseScrollingDeltas ? deltaY : deltaY * 32
+            let x = min(max(0, clipView.bounds.origin.x - step), maxX)
+            clipView.scroll(to: NSPoint(x: x, y: clipView.bounds.origin.y))
+            scrollView.reflectScrolledClipView(clipView)
+            return nil
+        }
+    }
+}
+
 struct WallpaperStudioView: View {
     @ObservedObject var model: WallpaperStudioModel
     @Environment(\.colorScheme) private var colorScheme
-    @StudioState private var showPreferences = false
     @StudioState private var showRotation = false
     @StudioState private var showFit = false
     @StudioState private var showLargePreview = false
@@ -70,10 +139,12 @@ struct WallpaperStudioView: View {
                 sidebar.frame(width: sidebarWidth)
                 Rectangle().fill(colors.divider).frame(width: StudioLayout.hairline)
                 switch model.workspace {
-                case .online:
-                    OnlineWallpaperPane(browser: model.onlineBrowser()) { model.workspace = .display }
                 case .featured:
                     FeaturedWallpaperPane(browser: model.featuredBrowser(), language: model.preferences.language)
+                case .uploader:
+                    WallpaperUploaderView(model: model, uploader: model.uploaderModel())
+                case .preferences:
+                    preferencesPage
                 case .display:
                     ScrollView {
                         workspace(width: stageWidth)
@@ -89,7 +160,6 @@ struct WallpaperStudioView: View {
         .foregroundColor(colors.text)
         .tint(colors.accentText)
         .background(colors.canvas)
-        .sheet(isPresented: $showPreferences) { preferences }
         .sheet(isPresented: $showLargePreview) { largePreview }
         .onChange(of: state.selectedID) { _ in
             showRotation = false
@@ -110,16 +180,9 @@ struct WallpaperStudioView: View {
                 }
             }
             sidebarDestination(.featured, icon: .image, title: "featured.title")
-            sidebarDestination(.online, icon: .globe, title: "online.title")
-            Button { showPreferences = true } label: {
-                HStack(spacing: 8) {
-                    StudioIcon(.sliders)
-                    Text("studio.preferences".localized)
-                    Spacer(minLength: 0)
-                }
-            }
-            .buttonStyle(StudioButtonStyle(colors: colors))
-            .keyboardShortcut(",", modifiers: .command)
+            sidebarDestination(.uploader, icon: .folder, title: "upload.title")
+            sidebarDestination(.preferences, icon: .sliders, title: "studio.preferences")
+                .keyboardShortcut(",", modifiers: .command)
         }
         .padding(.horizontal, 12)
         .padding(.top, 20)
@@ -188,7 +251,6 @@ struct WallpaperStudioView: View {
                     .font(.system(size: StudioLayout.title, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                iconButton(.refresh, label: "update.check", action: model.checkForUpdates)
                 if state.file != nil {
                     Menu {
                         Button("studio.removeFromList".localized, role: .destructive) {
@@ -388,11 +450,14 @@ struct WallpaperStudioView: View {
                 addButton
             }
             if !files.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(itemWidth), spacing: 10, alignment: .topLeading), count: columns),
-                          alignment: .leading, spacing: 12) {
-                    ForEach(files, id: \.self) { url in
-                        thumbnail(for: url, width: itemWidth, isAvailable: availableFiles.contains(url))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(files, id: \.self) { url in
+                            thumbnail(for: url, width: itemWidth, isAvailable: availableFiles.contains(url))
+                        }
                     }
+                    .padding(.vertical, 2)
+                    .background(HorizontalWheelScrollHelper())
                 }
             }
         }
@@ -463,57 +528,120 @@ struct WallpaperStudioView: View {
         .background(colors.panel)
     }
 
-    private var preferences: some View {
+    private var preferencesPage: some View {
         let prefs = model.preferences
-        return VStack(spacing: 0) {
-            panelHeader("studio.preferences", close: { showPreferences = false })
-            preferenceRow {
-                Picker("ui.appearance".localized, selection: Binding(get: { prefs.appearance }, set: model.setAppearance)) {
-                    Text("ui.appearance.system".localized).tag(AppearanceMode.system)
-                    Text("ui.appearance.light".localized).tag(AppearanceMode.light)
-                    Text("ui.appearance.dark".localized).tag(AppearanceMode.dark)
-                }
-            }
-            preferenceRow {
-                Picker("menu.language".localized, selection: Binding(get: { prefs.language }, set: model.setLanguage)) {
-                    Text("language.system".localized).tag("system")
-                    Text("language.en".localized).tag("en")
-                    Text("language.zh-Hans".localized).tag("zh-Hans")
-                }
-            }
-            preferenceRow { Toggle("studio.launchAtLogin".localized, isOn: Binding(get: { prefs.launchAtLogin }, set: model.setLaunchAtLogin)) }
-            preferenceRow { Toggle("studio.pauseWhenInvisible".localized, isOn: Binding(get: { prefs.pauseWhenInvisible }, set: model.setPauseWhenInvisible)) }
-            preferenceRow { Toggle("studio.syncDesktop".localized, isOn: Binding(get: { prefs.syncDesktop }, set: model.setDesktopSync)) }
-            preferenceRow {
-                Picker("studio.newDisplay".localized, selection: Binding(get: { prefs.newScreenPolicy }, set: model.setNewScreenPolicy)) {
-                    Text("ui.newScreenPolicy.inheritSyncGroup".localized).tag(New_Screen_Policy.inheritSyncGroup)
-                    Text("ui.newScreenPolicy.blank".localized).tag(New_Screen_Policy.blank)
-                }
-            }
-            preferenceRow {
-                let path = (prefs.onlineWallpaperDirectory.path as NSString).abbreviatingWithTildeInPath
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("online.downloadLocation".localized)
-                        Text(path)
-                            .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
-                            .lineLimit(1).truncationMode(.middle).help(prefs.onlineWallpaperDirectory.path)
+        let columns = [GridItem(.adaptive(minimum: 330), spacing: 16, alignment: .top)]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("studio.preferences".localized)
+                    .font(.system(size: StudioLayout.title, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    preferencesCard("prefs.general") {
+                        cardRow {
+                            Picker("ui.appearance".localized, selection: Binding(get: { prefs.appearance }, set: model.setAppearance)) {
+                                Text("ui.appearance.system".localized).tag(AppearanceMode.system)
+                                Text("ui.appearance.light".localized).tag(AppearanceMode.light)
+                                Text("ui.appearance.dark".localized).tag(AppearanceMode.dark)
+                            }
+                        }
+                        cardRow {
+                            Picker("menu.language".localized, selection: Binding(get: { prefs.language }, set: model.setLanguage)) {
+                                Text("language.system".localized).tag("system")
+                                Text("language.en".localized).tag("en")
+                                Text("language.zh-Hans".localized).tag("zh-Hans")
+                            }
+                        }
                     }
-                    Spacer(minLength: 0)
-                    Button("online.chooseFolder".localized, action: model.chooseOnlineWallpaperDirectory)
-                        .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                    preferencesCard("update.title") {
+                        cardRow {
+                            HStack(spacing: 12) {
+                                Text("update.detail".localized)
+                                    .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Button("update.check".localized, action: model.checkForUpdates)
+                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                            }
+                        }
+                    }
+                    preferencesCard("prefs.behavior") {
+                        cardRow { Toggle("studio.launchAtLogin".localized, isOn: Binding(get: { prefs.launchAtLogin }, set: model.setLaunchAtLogin)) }
+                        cardRow { Toggle("studio.pauseWhenInvisible".localized, isOn: Binding(get: { prefs.pauseWhenInvisible }, set: model.setPauseWhenInvisible)) }
+                        cardRow { Toggle("studio.syncDesktop".localized, isOn: Binding(get: { prefs.syncDesktop }, set: model.setDesktopSync)) }
+                        cardRow {
+                            Picker("studio.newDisplay".localized, selection: Binding(get: { prefs.newScreenPolicy }, set: model.setNewScreenPolicy)) {
+                                Text("ui.newScreenPolicy.inheritSyncGroup".localized).tag(New_Screen_Policy.inheritSyncGroup)
+                                Text("ui.newScreenPolicy.blank".localized).tag(New_Screen_Policy.blank)
+                            }
+                        }
+                    }
+                    preferencesCard("featured.title") {
+                        cardRow {
+                            let path = (prefs.featuredWallpaperDirectory.path as NSString).abbreviatingWithTildeInPath
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("featured.downloadLocation".localized)
+                                    Text(path)
+                                        .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                                        .lineLimit(1).truncationMode(.middle).help(prefs.featuredWallpaperDirectory.path)
+                                }
+                                Spacer(minLength: 0)
+                                Button("featured.openFolder".localized, action: model.openFeaturedWallpaperDirectory)
+                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                                Button("featured.chooseFolder".localized, action: model.chooseFeaturedWallpaperDirectory)
+                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                            }
+                        }
+                        cardRow {
+                            FeaturedCacheControls(browser: model.featuredBrowser(), colors: colors,
+                                                  limitMB: prefs.featuredCacheLimitMB, setLimit: model.setFeaturedCacheLimit)
+                        }
+                    }
+                    preferencesCard("prefs.github") {
+                        GitHubConfigSection(colors: colors, initialOwner: prefs.githubOwner, initialRepo: prefs.githubRepo,
+                                            initialBranch: prefs.githubBranch, save: { owner, repo, branch, token in
+                            model.setGitHubConfig(owner: owner, repo: repo, branch: branch, token: token)
+                        })
+                    }
+                    if state.displays.count > 1, let id = state.selectedID,
+                       let display = state.displays.first(where: { $0.id == id }) {
+                        preferencesCard("prefs.linkedDisplay") {
+                            cardRow {
+                                Toggle(display.name, isOn: Binding(get: { display.linked }, set: { model.setLinked($0, id: id) }))
+                            }
+                        }
+                    }
                 }
+                .frame(maxWidth: 1040, alignment: .leading)
             }
-            if state.displays.count > 1, let id = state.selectedID,
-               let display = state.displays.first(where: { $0.id == id }) {
-                preferenceRow {
-                    Toggle("studio.linkDisplay".localized, isOn: Binding(get: { display.linked }, set: { model.setLinked($0, id: id) }))
-                        .help(display.name)
-                }
-            }
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 1060, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
-        .padding(18).frame(width: 460)
-        .background(colors.panel)
+    }
+
+    private func preferencesCard<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title.localized)
+                .font(.system(size: StudioLayout.body, weight: .semibold))
+                .foregroundColor(colors.text)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            VStack(spacing: 0) { content() }
+                .padding(.bottom, 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(colors.panel, in: RoundedRectangle(cornerRadius: StudioLayout.stageRadius))
+        .overlay(RoundedRectangle(cornerRadius: StudioLayout.stageRadius).strokeBorder(colors.divider, lineWidth: StudioLayout.hairline))
+    }
+
+    private func cardRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        preferenceRow { content() }
+            .padding(.horizontal, 14)
     }
 
     private var largePreview: some View {
@@ -561,142 +689,6 @@ struct WallpaperStudioView: View {
     }
 }
 
-private struct OnlineWallpaperPane: View {
-    @ObservedObject var browser: OnlineWallpaperBrowser
-    let close: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @StudioState private var addsSite = false
-    @StudioState private var address = ""
-    @StudioState private var invalidAddress = false
-    @FocusState private var addressFocused: Bool
-    private var colors: StudioColors { StudioColors(dark: colorScheme == .dark) }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 4) {
-                iconButton(.arrowLeft, "online.back", action: browser.goBack).disabled(!browser.canGoBack)
-                iconButton(.refresh, "online.reload", action: browser.reload)
-                Rectangle().fill(colors.divider).frame(width: StudioLayout.hairline, height: 18).padding(.horizontal, 4)
-                ScrollViewReader { scroll in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(browser.sites) { site in
-                                siteTab(site).id(site.id)
-                            }
-                        }
-                    }
-                    .onChange(of: browser.selectedSite.id) { id in scroll.scrollTo(id, anchor: .trailing) }
-                }
-                iconButton(.download, "online.saveImage", action: browser.toggleImagePicker)
-                    .accessibilityAddTraits(browser.isPickingImage ? .isSelected : [])
-                    .disabled(!browser.canPickImage && !browser.isPickingImage)
-                iconButton(.plus, "online.addSite") {
-                    address = ""
-                    invalidAddress = false
-                    addsSite.toggle()
-                }
-                .popover(isPresented: $addsSite, arrowEdge: .bottom) { siteEditor }
-                if browser.pageState == .loading {
-                    ProgressView().controlSize(.small).accessibilityLabel("online.loading".localized)
-                }
-                iconButton(.close, "online.return", action: close)
-            }
-            if browser.isPickingImage {
-                HStack {
-                    Text("online.pickImage".localized).font(.system(size: StudioLayout.caption))
-                    Spacer()
-                    Button("alert.cancel".localized, action: browser.cancelImagePicker)
-                        .buttonStyle(StudioButtonStyle(colors: colors))
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-            ZStack {
-                OnlineWallpaperWebSurface(browser: browser, site: browser.selectedSite)
-                    .accessibilityHidden(browser.pageState == .failed)
-                if browser.pageState == .failed {
-                    VStack(spacing: 8) {
-                        Text("online.loadFailed".localized).fontWeight(.semibold)
-                        Button("online.reload".localized, action: browser.reload)
-                            .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(colors.panel)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(colors.panel)
-            .clipShape(RoundedRectangle(cornerRadius: StudioLayout.stageRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: StudioLayout.stageRadius)
-                    .strokeBorder(colors.border, lineWidth: StudioLayout.hairline).allowsHitTesting(false)
-            }
-            WallpaperTransferBar(state: browser.transferState, cancel: browser.cancelTransfer,
-                                 dismiss: browser.dismissStatus, apply: browser.applySavedWallpaper)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .onDisappear(perform: browser.cancelImagePicker)
-    }
-
-    private func siteTab(_ site: OnlineWallpaperSite) -> some View {
-        let selected = site == browser.selectedSite
-        return Button { browser.select(site) } label: {
-            Text(site.name).font(.system(size: StudioLayout.caption, weight: selected ? .semibold : .medium))
-                .lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: 140)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .buttonStyle(StudioButtonStyle(colors: colors, role: selected ? .selected : .normal))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .contextMenu {
-            if site != .hao {
-                Button("online.removeSite".localized, role: .destructive) { browser.removeSite(site) }
-            }
-        }
-    }
-
-    private var siteEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("online.addSite".localized).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
-            TextField("online.siteAddress".localized, text: $address, prompt: Text("example.com"))
-                .textFieldStyle(.roundedBorder)
-                .focused($addressFocused)
-                .task { addressFocused = true }
-                .onChange(of: address) { _ in invalidAddress = false }
-                .onSubmit(commitSite)
-            if invalidAddress {
-                Text("online.invalidAddress".localized).font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
-            }
-            HStack {
-                Spacer()
-                Button("alert.cancel".localized) { addsSite = false }
-                    .buttonStyle(StudioButtonStyle(colors: colors)).keyboardShortcut(.cancelAction)
-                Button("online.add".localized, action: commitSite)
-                    .buttonStyle(StudioButtonStyle(colors: colors, role: .primary))
-                    .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(12)
-        .frame(width: 320)
-        .background(colors.panel)
-    }
-
-    private func commitSite() {
-        guard let site = OnlineWallpaperSite.userSite(address) else {
-            invalidAddress = true
-            return
-        }
-        browser.addSite(site)
-        addsSite = false
-    }
-
-    private func iconButton(_ icon: LucideIcon, _ key: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { StudioIcon(icon) }
-            .buttonStyle(StudioButtonStyle(colors: colors, iconOnly: true))
-            .accessibilityLabel(key.localized).help(key.localized)
-    }
-}
-
 private struct FeaturedWallpaperPane: View {
     @ObservedObject var browser: FeaturedWallpaperBrowser
     let language: String
@@ -706,34 +698,26 @@ private struct FeaturedWallpaperPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("featured.title".localized)
-                    .font(.system(size: StudioLayout.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if browser.isLoading { ProgressView().controlSize(.small).accessibilityLabel("featured.loading".localized) }
-                Button(action: browser.reload) { StudioIcon(.refresh) }
-                    .buttonStyle(StudioButtonStyle(colors: colors, iconOnly: true))
-                    .help("online.reload".localized).accessibilityLabel("online.reload".localized)
-                    .disabled(browser.isLoading)
-            }
             if let catalog = browser.catalog, !catalog.wallpapers.isEmpty {
                 let tags = Set(catalog.wallpapers.flatMap(\.tags))
                 let activeTag = selectedTag.flatMap { tags.contains($0) ? $0 : nil }
                 let items = activeTag.map { tag in catalog.wallpapers.filter { $0.tags.contains(tag) } } ?? catalog.wallpapers
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        tag("featured.all".localized, id: nil, active: activeTag)
-                        ForEach(catalog.tags.filter { tags.contains($0.id) }) { entry in
-                            tag(entry.title(language: language == "system" ? (Bundle.main.preferredLocalizations.first ?? "en") : language),
-                                id: entry.id, active: activeTag)
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            tag("featured.all".localized, id: nil, active: activeTag)
+                            ForEach(catalog.tags.filter { tags.contains($0.id) }) { entry in
+                                tag(entry.title(language: language == "system" ? (Bundle.main.preferredLocalizations.first ?? "en") : language),
+                                    id: entry.id, active: activeTag)
+                            }
                         }
                     }
+                    refreshButton
                 }
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 162), spacing: 10, alignment: .top)], spacing: 12) {
-                        ForEach(items) { item in
-                            FeaturedWallpaperCard(item: item, browser: browser, colors: colors)
-                        }
+                GeometryReader { proxy in
+                    ScrollView {
+                        masonry(items, width: proxy.size.width)
+                            .padding(.bottom, 4)
                     }
                 }
                 if browser.loadFailed {
@@ -741,11 +725,17 @@ private struct FeaturedWallpaperPane: View {
                 }
             } else {
                 VStack(spacing: 8) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        refreshButton
+                    }
+                    Spacer(minLength: 0)
                     if !browser.isLoading {
                         StudioIcon(.image, size: 24).foregroundColor(colors.muted)
                         Text((browser.loadFailed ? "featured.unavailable" : "featured.empty").localized)
                             .foregroundColor(colors.muted)
                     }
+                    Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -757,10 +747,54 @@ private struct FeaturedWallpaperPane: View {
         .task { browser.loadIfNeeded() }
     }
 
+    private var refreshButton: some View {
+        HStack(spacing: 6) {
+            if browser.isLoading {
+                ProgressView().controlSize(.small).accessibilityLabel("featured.loading".localized)
+            }
+            Button(action: browser.reload) { StudioIcon(.refresh) }
+                .buttonStyle(StudioButtonStyle(colors: colors, iconOnly: true))
+                .help("featured.refresh".localized).accessibilityLabel("featured.refresh".localized)
+                .disabled(browser.isLoading)
+        }
+    }
+
     private func tag(_ title: String, id: String?, active: String?) -> some View {
         Button(title) { selectedTag = id }
             .buttonStyle(StudioButtonStyle(colors: colors, role: active == id ? .selected : .normal))
             .accessibilityAddTraits(active == id ? .isSelected : [])
+    }
+
+    /// Greedy shortest-column masonry using each wallpaper's real aspect ratio.
+    private func masonry(_ items: [FeaturedWallpaperCatalog.Wallpaper], width: CGFloat) -> some View {
+        let spacing: CGFloat = 12
+        let minColumnWidth: CGFloat = 280
+        let available = max(width, 1)
+        let fittingColumns = max(1, Int((available + spacing) / (minColumnWidth + spacing)))
+        let columnCount = max(1, min(fittingColumns, items.count))
+        let columnWidth = (available - CGFloat(columnCount - 1) * spacing) / CGFloat(columnCount)
+        var buckets = Array(repeating: [FeaturedWallpaperCatalog.Wallpaper](), count: columnCount)
+        var heights = Array(repeating: CGFloat.zero, count: columnCount)
+        for item in items {
+            let index = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            buckets[index].append(item)
+            heights[index] += columnWidth / Self.aspectRatio(for: item) + 58
+        }
+        return HStack(alignment: .top, spacing: spacing) {
+            ForEach(buckets.indices, id: \.self) { index in
+                LazyVStack(spacing: spacing) {
+                    ForEach(buckets[index]) { item in
+                        FeaturedWallpaperCard(item: item, browser: browser, colors: colors)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+        }
+    }
+
+    private static func aspectRatio(for item: FeaturedWallpaperCatalog.Wallpaper) -> CGFloat {
+        let ratio = item.width > 0 && item.height > 0 ? CGFloat(item.width) / CGFloat(item.height) : 16.0 / 9.0
+        return min(2.4, max(0.5, ratio))
     }
 }
 
@@ -768,13 +802,20 @@ private struct FeaturedWallpaperCard: View {
     let item: FeaturedWallpaperCatalog.Wallpaper
     @ObservedObject var browser: FeaturedWallpaperBrowser
     let colors: StudioColors
-    @StudioState private var thumbnail: NSImage?
+    @StudioState private var image: NSImage?
+    @StudioState private var isLoading = true
+
+    private var aspectRatio: CGFloat {
+        let ratio = item.width > 0 && item.height > 0 ? CGFloat(item.width) / CGFloat(item.height) : 16.0 / 9.0
+        return min(2.4, max(0.5, ratio))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Color.clear.aspectRatio(16.0 / 9, contentMode: .fit)
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay {
-                    if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFill() }
+                    if let image { Image(nsImage: image).resizable().scaledToFill() }
+                    else if isLoading { ProgressView().controlSize(.small) }
                     else { StudioIcon(.image).foregroundColor(colors.muted) }
                 }
                 .background(colors.control)
@@ -798,7 +839,51 @@ private struct FeaturedWallpaperCard: View {
                 .accessibilityLabel("featured.downloadItem".localized(item.title))
             }
         }
-        .task(id: item.thumbnail) { thumbnail = await browser.thumbnail(for: item.thumbnail) }
+        .task(id: item.download) {
+            isLoading = image == nil
+            image = await browser.image(for: item)
+            isLoading = false
+        }
+    }
+}
+
+private struct FeaturedCacheControls: View {
+    @ObservedObject var browser: FeaturedWallpaperBrowser
+    let colors: StudioColors
+    let limitMB: Int
+    let setLimit: (Int) -> Void
+    private static let limits = [0, 128, 256, 512, 1024, 2048]
+
+    private var usageText: String {
+        if limitMB == 0 { return "featured.cacheOffUsage".localized }
+        let used = ByteCountFormatter.string(fromByteCount: browser.cacheBytes, countStyle: .file)
+        let limit = ByteCountFormatter.string(fromByteCount: Int64(limitMB) * 1024 * 1024, countStyle: .file)
+        return "featured.cacheUsage".localized(used, limit)
+    }
+
+    private func limitTitle(_ megabytes: Int) -> String {
+        if megabytes == 0 { return "featured.cacheOff".localized }
+        if megabytes % 1024 == 0 { return "\(megabytes / 1024) GB" }
+        return "\(megabytes) MB"
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("featured.cacheTitle".localized)
+                Text(usageText)
+                    .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Picker("", selection: Binding(get: { limitMB }, set: setLimit)) {
+                ForEach(Self.limits, id: \.self) { mb in Text(limitTitle(mb)).tag(mb) }
+            }
+            .labelsHidden().frame(width: 96)
+            Button("featured.clearCache".localized) { browser.clearDisplayCache() }
+                .buttonStyle(StudioButtonStyle(colors: colors, role: .field)).fixedSize()
+                .disabled(browser.cacheBytes == 0)
+        }
     }
 }
 
@@ -817,7 +902,7 @@ private struct WallpaperTransferBar: View {
         case .downloading, .saving:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small).accessibilityHidden(true)
-                statusText(isSaving ? "online.saving" : "online.downloading")
+                statusText(isSaving ? "featured.saving" : "featured.downloading")
                 Spacer()
                 if !isSaving {
                     Button("alert.cancel".localized, action: cancel)
@@ -835,11 +920,11 @@ private struct WallpaperTransferBar: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                    statusText(added ? "online.added" : "online.saved")
+                    statusText(added ? "featured.added" : "featured.saved")
                 }
                 .help(url.path)
                 Spacer(minLength: 0)
-                Button("online.apply".localized) { if apply() { dismiss() } }
+                Button("featured.apply".localized) { if apply() { dismiss() } }
                     .buttonStyle(StudioButtonStyle(colors: colors, role: .primary)).fixedSize()
                 dismissButton
             }
@@ -857,7 +942,91 @@ private struct WallpaperTransferBar: View {
     }
 }
 
-private struct StudioIcon: View {
+private struct GitHubConfigSection: View {
+    let colors: StudioColors
+    let initialOwner: String
+    let initialRepo: String
+    let initialBranch: String
+    let save: (String, String, String, String) -> String?
+    @StudioState private var owner: String
+    @StudioState private var repo: String
+    @StudioState private var branch: String
+    @StudioState private var token: String
+    @StudioState private var statusMessage = ""
+    @StudioState private var statusFailed = false
+
+    init(colors: StudioColors, initialOwner: String, initialRepo: String, initialBranch: String,
+         save: @escaping (String, String, String, String) -> String?) {
+        self.colors = colors
+        self.initialOwner = initialOwner
+        self.initialRepo = initialRepo
+        self.initialBranch = initialBranch
+        self.save = save
+        _owner = StudioState(initialValue: initialOwner)
+        _repo = StudioState(initialValue: initialRepo)
+        _branch = StudioState(initialValue: initialBranch)
+        _token = StudioState(initialValue: GitHubTokenStore.read())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("prefs.githubGuide".localized)
+                .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                field("prefs.owner", text: $owner)
+                field("prefs.repo", text: $repo)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                field("prefs.branch", text: $branch)
+                field("prefs.token", text: $token, secure: true)
+            }
+            HStack(spacing: 8) {
+                Button("prefs.createRepo".localized) { openURL("https://github.com/new") }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                Button("prefs.createToken".localized) { openURL("https://github.com/settings/tokens/new?scopes=repo&description=SakuraWallpaper%20Upload") }
+                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                Spacer(minLength: 0)
+                Button("prefs.saveConfig".localized) {
+                    if let error = save(owner, repo, branch, token) {
+                        statusMessage = error
+                        statusFailed = true
+                    } else {
+                        statusMessage = "prefs.saved".localized
+                        statusFailed = false
+                    }
+                }
+                .buttonStyle(StudioButtonStyle(colors: colors, role: .primary))
+            }
+            if !statusMessage.isEmpty {
+                Text(statusMessage)
+                    .font(.system(size: StudioLayout.caption))
+                    .foregroundColor(statusFailed ? .red : colors.muted)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    private func field(_ title: String, text: Binding<String>, secure: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.localized).font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+            if secure {
+                SecureField("", text: text).textFieldStyle(.roundedBorder)
+            } else {
+                TextField("", text: text).textFieldStyle(.roundedBorder)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func openURL(_ address: String) {
+        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    }
+}
+
+struct StudioIcon: View {
     let icon: LucideIcon
     let size: CGFloat
     init(_ icon: LucideIcon, size: CGFloat = 16) { self.icon = icon; self.size = size }
@@ -873,7 +1042,7 @@ private struct StudioIcon: View {
     }
 }
 
-private struct StudioButtonStyle: ButtonStyle {
+struct StudioButtonStyle: ButtonStyle {
     enum Role { case normal, selected, primary, field, photo }
     let colors: StudioColors
     var role = Role.normal

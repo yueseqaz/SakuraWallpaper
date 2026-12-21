@@ -3,7 +3,7 @@
 APP_NAME="SakuraWallpaper"
 BUILD_DIR="${BUILD_DIR:-build}"
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
-DEFAULT_APP_VERSION="1.0.3"
+DEFAULT_APP_VERSION="2.0.0"
 APP_VERSION="${APP_VERSION:-$DEFAULT_APP_VERSION}"
 
 # 只清理本次构建的应用，保留构建目录中的其他版本。
@@ -31,9 +31,10 @@ SOURCES=(
     MainWindowController.swift
     WallpaperStudioView.swift
     StudioPreviewSurface.swift
-    OnlineWallpaperBrowser.swift
-    OnlineWallpaperSite.swift
+    FeaturedWallpaperFile.swift
     FeaturedWallpaperBrowser.swift
+    WebPEncoder.swift
+    WallpaperUploaderView.swift
     FeaturedWallpaperCatalog.swift
     ThumbnailItem.swift
     ThumbnailProvider.swift
@@ -50,7 +51,6 @@ FRAMEWORKS=(
     -framework ServiceManagement
     -framework ImageIO
     -framework IOKit
-    -framework WebKit
 )
 
 SDK_PATH=$(xcrun --show-sdk-path)
@@ -100,6 +100,23 @@ cp -R Resources "$APP_DIR/Contents/"
 
 # 复制图标
 cp AppIcon.icns "$APP_DIR/Contents/Resources/"
+
+# 打包 libwebp 用于生成 WebP 浏览图（运行时 dlopen，缺失时自动回退 JPEG）
+WEBP_PREFIX=""
+if command -v brew >/dev/null 2>&1; then
+    WEBP_PREFIX="$(brew --prefix webp 2>/dev/null || true)"
+fi
+for webp_dir in "$WEBP_PREFIX/lib" "/opt/homebrew/lib" "/usr/local/lib"; do
+    if [ -f "$webp_dir/libwebp.7.dylib" ]; then
+        mkdir -p "$APP_DIR/Contents/Frameworks"
+        cp -L "$webp_dir/libwebp.7.dylib" "$APP_DIR/Contents/Frameworks/libwebp.7.dylib"
+        if [ -f "$webp_dir/libsharpyuv.0.dylib" ]; then
+            cp -L "$webp_dir/libsharpyuv.0.dylib" "$APP_DIR/Contents/Frameworks/libsharpyuv.0.dylib"
+        fi
+        install_name_tool -change @rpath/libsharpyuv.0.dylib @loader_path/libsharpyuv.0.dylib "$APP_DIR/Contents/Frameworks/libwebp.7.dylib" 2>/dev/null || true
+        break
+    fi
+done
 
 # 创建 Info.plist
 cat > "$APP_DIR/Contents/Info.plist" << EOF

@@ -181,45 +181,38 @@
 "studio.syncDesktop" = "Sync still wallpaper with macOS";
 "studio.newDisplay" = "New Displays";
 
-// Online wallpapers
-"online.title" = "Online Wallpapers";
-"online.back" = "Previous Page";
-"online.reload" = "Reload Page";
-"online.return" = "Return to Wallpaper List";
-"online.loading" = "Loading site";
-"online.loadFailed" = "Couldn’t load this site";
-"online.addSite" = "Add Website";
-"online.siteAddress" = "Website address";
-"online.invalidAddress" = "Enter a valid HTTPS website address, such as example.com.";
-"online.add" = "Add";
-"online.removeSite" = "Remove Website";
-"online.downloadLocation" = "Online Wallpaper Downloads";
-"online.chooseFolder" = "Choose Folder";
-"online.downloading" = "Downloading wallpaper…";
-"online.saving" = "Saving wallpaper…";
-"online.added" = "Added to the wallpaper list";
-"online.saved" = "Saved but not added to the list";
-"online.apply" = "Set as Wallpaper";
-"online.unsupportedFile" = "Unsupported or invalid wallpaper file";
-"online.downloadFailed" = "Couldn’t download this wallpaper";
-"online.fileTooLarge" = "Wallpaper exceeds the 256 MB limit";
-"online.cannotSave" = "Couldn’t save to the download folder";
-"online.saveImage" = "Save an Image from This Page";
-"online.pickImage" = "Click the image you want to save.";
-"online.noSavableImage" = "No downloadable image at that spot.";
-
 // Featured wallpapers
 "featured.title" = "Featured Wallpapers";
 "featured.all" = "All";
+"featured.refresh" = "Refresh featured wallpapers";
 "featured.loading" = "Loading featured wallpapers";
 "featured.empty" = "No featured wallpapers yet";
 "featured.unavailable" = "Couldn’t load featured wallpapers";
 "featured.cached" = "Couldn’t refresh. Showing the saved catalog.";
 "featured.download" = "Download Wallpaper";
 "featured.downloadItem" = "Download %@";
+"featured.downloadLocation" = "Featured Wallpaper Downloads";
+"featured.chooseFolder" = "Choose Folder";
+"featured.openFolder" = "Open Folder";
+"featured.cacheTitle" = "Display Image Cache";
+"featured.cacheUsage" = "Using %@ of %@";
+"featured.cacheOffUsage" = "Browsing display cache is off";
+"featured.cacheOff" = "Off";
+"featured.clearCache" = "Clear Cache";
+"featured.downloading" = "Downloading wallpaper…";
+"featured.saving" = "Saving wallpaper…";
+"featured.added" = "Added to the wallpaper list";
+"featured.saved" = "Saved but not added to the list";
+"featured.apply" = "Set as Wallpaper";
+"featured.unsupportedFile" = "Unsupported or invalid wallpaper file";
+"featured.downloadFailed" = "Couldn’t download this wallpaper";
+"featured.fileTooLarge" = "Wallpaper exceeds the 256 MB limit";
+"featured.cannotSave" = "Couldn’t save to the download folder";
 
 // Updates
 "update.check" = "Check for Updates";
+"update.title" = "Software Updates";
+"update.detail" = "Check for a newer version of SakuraWallpaper";
 "update.available" = "Update Available";
 "update.available.message" = "A newer version is available: %@ → %@.";
 "update.openRelease" = "View Release";
@@ -227,3 +220,49 @@
 "update.upToDate.message" = "SakuraWallpaper %@ is the latest version.";
 "update.failed" = "Update Check Failed";
 "update.failed.message" = "Couldn’t check GitHub Releases right now. Please try again later.";
+
+// Upload kit
+"upload.title" = "Wallpaper Upload Kit";
+"upload.targetUnset" = "Target: not configured";
+"upload.target" = "Target: %@/%@ · branch %@";
+"upload.configure" = "Configure GitHub";
+"upload.choose" = "Choose Wallpapers…";
+"upload.clear" = "Clear List";
+"upload.publish" = "Publish to GitHub";
+"upload.publishCount" = "Publish %d Wallpapers";
+"upload.needsConfig" = "Configure a GitHub repository and token in Preferences first.";
+"upload.emptyTitle" = "No wallpapers queued";
+"upload.emptyDetail" = "Click Choose Wallpapers… to add images or videos. Multiple files are supported.";
+"upload.titleField" = "Title";
+"upload.idField" = "ID";
+"upload.remove" = "Remove";
+"upload.invalidID" = "IDs must use lowercase letters, numbers, and hyphens, and must be unique.";
+"upload.needTitle" = "Enter a title.";
+"upload.needsTag" = "Select at least one tag.";
+"upload.skipped" = "Skipped unsupported files: %@";
+"upload.uploading" = "Preparing upload…";
+"upload.uploadingItem" = "Uploading %d/%d: %@";
+"upload.published" = "Published %d wallpapers to %@/%@";
+"upload.failed" = "Upload failed: %@";
+"upload.invalidCatalog" = "The target repository catalog is invalid.";
+"upload.duplicateID" = "ID already exists: %@";
+"upload.invalidTags" = "Selected tags are not defined in the target repository catalog.";
+"upload.previewFailed" = "Couldn’t generate a preview for %@.";
+"upload.readFailed" = "Couldn’t read %@.";
+"upload.catalogTooLarge" = "The updated catalog exceeds the 2 MiB limit.";
+
+// Preference sections
+"prefs.general" = "Appearance & Language";
+"prefs.behavior" = "Launch & Behavior";
+"prefs.github" = "GitHub Repository & Uploads";
+"prefs.githubGuide" = "1. Create or fork a GitHub repository with a README (an empty repository gets a default wallpaper-source/catalog.json on first upload).\n2. Generate a Personal Access Token with repo scope.\n3. Fill in the fields below, save, then publish from Wallpaper Upload Kit.";
+"prefs.owner" = "Repository Owner";
+"prefs.repo" = "Repository Name";
+"prefs.branch" = "Branch";
+"prefs.token" = "Personal Access Token";
+"prefs.createRepo" = "Create Repo";
+"prefs.createToken" = "Create Token";
+"prefs.saveConfig" = "Save Config";
+"prefs.saved" = "Saved";
+"prefs.invalidRepo" = "Repository owner, name, or branch is invalid.";
+"prefs.linkedDisplay" = "Display Linking";
