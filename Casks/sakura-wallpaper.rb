@@ -1,6 +1,6 @@
 cask "sakura-wallpaper" do
-  version "2.0.0"
-  sha256 "0c39afcb7d698ea41266664fab7a9dfeac1fa0f2bef8dd44ca97ab2aa13a3618"
+  version "2.1.0"
+  sha256 "080135d93f323ecf162cf0f725352cdde9e6a2b818254d19e47348b86005b4c1"
 
   url "https://github.com/yueseqaz/SakuraWallpaper/releases/download/v#{version}/SakuraWallpaper.dmg"
   name "SakuraWallpaper"
