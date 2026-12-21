@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v2.0.0`
+Current version: `v2.1.0`
 
 [Chinese Documentation](README_CN.md)
 
@@ -19,8 +19,8 @@ Sakura first.
 - Set videos (MP4, MOV, GIF) or images (PNG, JPG, HEIC, WebP) as desktop wallpaper
 - **System Desktop Sync**: Images are applied directly as the system desktop picture; videos sync the currently playing frame to the system desktop on wallpaper changes and lock/screen saver start
 - **Wallpaper List**: Add one or more files, preview them in a thumbnail grid, and rotate through the list automatically
-- **Featured Wallpapers**: Browse originals by tag from the configured GitHub repository, loading cached 2048 px WebP previews
-- **Wallpaper Upload Kit**: Pick local images or videos, generate previews, and publish to your own GitHub repository
+- **Featured Wallpapers**: Browse by tag from the configured GitHub repository (official repository by default), with cached 2048 px WebP previews; video cards play a short muted preview on hover
+- **Wallpaper Upload**: Sign in with GitHub OAuth, choose a repository, and publish images or videos with generated WebP posters and short H.264 motion previews
 - **Per-Screen Independent Rotation**: Each display can save its own wallpaper list, interval, and shuffle setting
 - **Synchronized Linking**: Linked displays share a wallpaper list and switch wallpapers together
 - **Mission Control Resilience**: Wallpapers seamlessly span across all virtual spaces and instantly recover during monitor reattachments
@@ -85,13 +85,15 @@ Existing single-wallpaper and folder configurations are migrated to a saved list
 
 ### Featured Wallpapers
 
-Open **Featured Wallpapers** in the sidebar and browse the project’s collection by tag. Wallpapers are shown as large images in a natural-aspect-ratio masonry layout loaded from the original files rather than thumbnails. Downloads are saved to the folder selected in **Preferences → Featured Wallpaper Downloads** (default `~/Library/Application Support/SakuraWallpaper/Featured Wallpapers`) and added to the selected display’s list without changing its wallpaper; click **Set as Wallpaper** or its library thumbnail to apply it. Preferences also includes **Open Folder** to open the current download directory. Publishing generates a high-quality 2048 px WebP browsing preview for each wallpaper; the feed only downloads and caches that preview, and the full original is saved only on an explicit download. Older entries without a preview fall back to deriving a local display cache from the original. The display cache uses least-recently-used eviction with a default 256 MB limit, configurable in Preferences with a clear-cache button. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
+Open **Featured Wallpapers** in the sidebar and browse wallpapers by tag from the configured GitHub repository (the official repository is used by default). Wallpapers are shown as large images in a natural-aspect-ratio masonry layout: images use a 2048 px high-quality WebP preview, while videos show a WebP poster with a **▶ Video** badge and play a 3-second muted 480p H.264 preview on hover, stopping when the pointer leaves.
 
-### Wallpaper Upload Kit
+Downloads are saved to the folder selected in **Preferences → Featured Wallpaper Downloads** (default `~/Library/Application Support/SakuraWallpaper/Featured Wallpapers`) and added to the selected display’s list without changing its wallpaper; click **Set as Wallpaper** or its library thumbnail to apply it. Preferences also includes **Open Folder** to open the current download directory. Only an explicit download saves the complete original image or video. The display cache uses least-recently-used eviction with a default 256 MB limit, configurable in Preferences with a clear-cache button. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
 
-The **Wallpaper Upload Kit** page in the sidebar lets you pick local images or videos, edit title/ID/tags, and publish them directly to the configured GitHub repository: it generates a 2048 px WebP preview, creates a `wallpapers-*` Release, uploads the original and preview assets, and updates `wallpaper-source/catalog.json` in the repository.
+### Wallpaper Upload
 
-Configure the repository owner, name, branch, and a Personal Access Token with `repo` scope under **Preferences → GitHub Repository & Uploads**. The token is stored locally in preferences. Featured Wallpapers also reads from the configured repository and branch; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
+The **Wallpaper Upload** page in the sidebar lets you pick local images or videos, edit title/ID/tags, and publish them directly to the configured GitHub repository. Images get a generated 2048 px WebP preview; videos get a WebP poster plus a short H.264 motion preview. The app then creates a `wallpapers-*` Release, uploads the original and preview assets, and updates `wallpaper-source/catalog.json`.
+
+Under **Preferences → GitHub Repository & Uploads**, click **Sign in with GitHub** (OAuth Device Flow), enter the verification code in the browser, then choose a repository; the username and default branch are filled automatically. Manual repository fields and a `repo`-scoped Personal Access Token remain available as a fallback. Tokens are stored locally in preferences, not the Keychain. Featured Wallpapers reads from the same configured repository and branch, falling back to the official repository when no repository is configured; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
 
 ### System Desktop Sync Behavior
 

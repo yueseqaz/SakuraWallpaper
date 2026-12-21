@@ -24,6 +24,7 @@ final class FeaturedWallpaperBrowser: ObservableObject {
     private let originalGate = FeaturedDownloadGate(limit: 3)
     private var reloadTask: Task<Void, Never>?
     private var reloadGeneration = 0
+    private var pendingVideoPreviews: [String: Task<(url: URL, temporary: Bool)?, Never>] = [:]
     private var downloadTask: Task<Void, Never>?
     private let imageCache = NSCache<NSURL, NSImage>()
 
@@ -271,6 +272,88 @@ final class FeaturedWallpaperBrowser: ObservableObject {
               values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return url
+    }
+
+    private func videoPreviewCacheURL(for item: FeaturedWallpaperCatalog.Wallpaper) -> URL? {
+        guard let preview = item.previewVideo else { return nil }
+        let candidate = preview.pathExtension.lowercased()
+        let ext = ["mp4", "mov", "m4v"].contains(candidate) ? candidate : "mp4"
+        return displayCacheDirectory?.appendingPathComponent("\(item.sha256).motion.\(ext)")
+    }
+
+    func cachedVideoPreviewURL(for item: FeaturedWallpaperCatalog.Wallpaper) -> URL? {
+        guard let url = videoPreviewCacheURL(for: item),
+              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { return nil }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        return url
+    }
+
+    func prefetchVideoPreview(for item: FeaturedWallpaperCatalog.Wallpaper) async {
+        guard item.previewVideo != nil, cacheLimitBytes > 0 else { return }
+        if cachedVideoPreviewURL(for: item) != nil { return }
+        if let result = await videoPreview(for: item), result.temporary {
+            try? FileManager.default.removeItem(at: result.url)
+        }
+    }
+
+    /// Downloads the short muted preview clip for a video wallpaper. Returns a temporary
+    /// file when caching is disabled or the clip exceeds the cache limit; callers must remove it.
+    func videoPreview(for item: FeaturedWallpaperCatalog.Wallpaper) async -> (url: URL, temporary: Bool)? {
+        if let cached = cachedVideoPreviewURL(for: item) { return (cached, false) }
+        if let existing = pendingVideoPreviews[item.sha256] { return await existing.value }
+        guard item.previewVideo != nil else { return nil }
+        let task = Task { [weak self] in await self?.downloadVideoPreview(for: item) }
+        pendingVideoPreviews[item.sha256] = task
+        let result = await task.value
+        pendingVideoPreviews.removeValue(forKey: item.sha256)
+        return result
+    }
+
+    private func downloadVideoPreview(for item: FeaturedWallpaperCatalog.Wallpaper) async -> (url: URL, temporary: Bool)? {
+        if let cached = cachedVideoPreviewURL(for: item) { return (cached, false) }
+        guard let previewURL = item.previewVideo, !Task.isCancelled else { return nil }
+        let owner = repositoryOwner
+        let repo = repositoryName
+        await originalGate.acquire()
+        guard !Task.isCancelled else { await originalGate.release(); return nil }
+        let downloaded: (file: URL, response: URLResponse)
+        do {
+            downloaded = try await FeaturedWallpaperRequest.download(previewURL, maxBytes: 16 * 1024 * 1024, owner: owner, repo: repo)
+        } catch {
+            await originalGate.release()
+            return nil
+        }
+        await originalGate.release()
+        guard !Task.isCancelled,
+              let name = FeaturedWallpaperFile.filename(previewURL.lastPathComponent, mimeType: downloaded.response.mimeType),
+              MediaType.detect(URL(fileURLWithPath: name)) == .video else {
+            try? FileManager.default.removeItem(at: downloaded.file)
+            return nil
+        }
+        let limit = cacheLimitBytes
+        let size = Int64((try? downloaded.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        guard limit > 0, size > 0, size <= limit,
+              let destination = videoPreviewCacheURL(for: item), let directory = displayCacheDirectory else {
+            return (downloaded.file, true)
+        }
+        let files = FileManager.default
+        do {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let temp = directory.appendingPathComponent(".\(UUID().uuidString).\(destination.pathExtension)")
+            defer { try? files.removeItem(at: temp) }
+            try files.copyItem(at: downloaded.file, to: temp)
+            try? files.removeItem(at: downloaded.file)
+            if files.fileExists(atPath: destination.path) { try? files.removeItem(at: destination) }
+            try files.moveItem(at: temp, to: destination)
+            try? files.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
+            enforceCacheLimit()
+            if files.fileExists(atPath: destination.path) { return (destination, false) }
+            return nil
+        } catch {
+            try? files.removeItem(at: downloaded.file)
+            return nil
+        }
     }
 
     func updateCacheLimit() {

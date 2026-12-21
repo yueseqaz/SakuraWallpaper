@@ -28,6 +28,260 @@ enum GitHubTokenStore {
     }
 }
 
+// MARK: - GitHub OAuth Device Flow
+
+struct GitHubRepository: Identifiable, Equatable {
+    let fullName: String
+    let owner: String
+    let name: String
+    let defaultBranch: String
+    let isPrivate: Bool
+    var id: String { fullName }
+    var displayName: String { isPrivate ? "\(fullName) · Private" : fullName }
+}
+
+@MainActor
+final class GitHubOAuthSession: ObservableObject {
+    static let clientID = "Ov23li8Iz8B0NPQVolM8"
+
+    @Published private(set) var isAuthorizing = false
+    @Published private(set) var userCode: String?
+    @Published private(set) var verificationURL: URL?
+    @Published private(set) var statusMessage = ""
+    @Published private(set) var errorMessage = ""
+    @Published private(set) var login: String?
+    @Published private(set) var repositories: [GitHubRepository] = []
+    @Published private(set) var isLoadingRepositories = false
+
+    private var pollTask: Task<Void, Never>?
+
+    func start(onAuthorized: @escaping @MainActor (String, String) -> Void) {
+        pollTask?.cancel()
+        isAuthorizing = true
+        userCode = nil
+        verificationURL = nil
+        errorMessage = ""
+        statusMessage = "prefs.oauthRequesting".localized
+        let clientID = Self.clientID
+        pollTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let code = try await GitHubDeviceFlow.requestDeviceCode(clientID: clientID)
+                try Task.checkCancellation()
+                self.userCode = code.userCode
+                self.verificationURL = code.verificationURL
+                self.statusMessage = "prefs.oauthPending".localized
+                NSWorkspace.shared.open(code.verificationURL)
+                var interval = max(5, code.interval)
+                let deadline = Date().addingTimeInterval(TimeInterval(code.expiresIn))
+                while !Task.isCancelled, Date() < deadline {
+                    try await Task.sleep(nanoseconds: UInt64(interval) * 1_000_000_000)
+                    try Task.checkCancellation()
+                    let result = try await GitHubDeviceFlow.pollAccessToken(clientID: clientID, deviceCode: code.deviceCode)
+                    switch result {
+                    case .pending:
+                        continue
+                    case .slowDown:
+                        interval += 5
+                        continue
+                    case let .token(accessToken):
+                        GitHubTokenStore.save(accessToken)
+                        let userLogin = try await GitHubDeviceFlow.currentUser(token: accessToken)
+                        try Task.checkCancellation()
+                        self.login = userLogin
+                        self.isAuthorizing = false
+                        self.statusMessage = "prefs.oauthSignedIn".localized(userLogin)
+                        onAuthorized(accessToken, userLogin)
+                        await self.loadRepositories(token: accessToken)
+                        return
+                    case .denied:
+                        self.finish(error: "prefs.oauthDenied".localized)
+                        return
+                    case .expired:
+                        self.finish(error: "prefs.oauthExpired".localized)
+                        return
+                    case let .failed(message):
+                        self.finish(error: "prefs.oauthFailed".localized(message))
+                        return
+                    }
+                }
+                if !Task.isCancelled { self.finish(error: "prefs.oauthExpired".localized) }
+            } catch is CancellationError {
+                self.isAuthorizing = false
+            } catch {
+                self.finish(error: "prefs.oauthFailed".localized(error.localizedDescription))
+            }
+        }
+    }
+
+    func cancel() {
+        pollTask?.cancel()
+        pollTask = nil
+        isAuthorizing = false
+        userCode = nil
+        statusMessage = ""
+    }
+
+    func loadRepositories(token: String) async {
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        isLoadingRepositories = true
+        defer { isLoadingRepositories = false }
+        do {
+            repositories = try await GitHubDeviceFlow.repositories(token: token)
+            if repositories.isEmpty { statusMessage = "prefs.noRepos".localized }
+            if login == nil { login = try? await GitHubDeviceFlow.currentUser(token: token) }
+        } catch {
+            errorMessage = "prefs.oauthFailed".localized(error.localizedDescription)
+        }
+    }
+
+    private func finish(error: String) {
+        isAuthorizing = false
+        statusMessage = ""
+        errorMessage = error
+    }
+}
+
+private enum GitHubDeviceFlow {
+    private struct DeviceCodeResponse: Decodable {
+        let deviceCode: String
+        let userCode: String
+        let verificationURI: String
+        let expiresIn: Int
+        let interval: Int
+        enum CodingKeys: String, CodingKey {
+            case deviceCode = "device_code"
+            case userCode = "user_code"
+            case verificationURI = "verification_uri"
+            case expiresIn = "expires_in"
+            case interval
+        }
+    }
+
+    private struct TokenResponse: Decodable {
+        let accessToken: String?
+        let error: String?
+        let errorDescription: String?
+        enum CodingKeys: String, CodingKey {
+            case accessToken = "access_token"
+            case error
+            case errorDescription = "error_description"
+        }
+    }
+
+    struct DeviceCode {
+        let deviceCode: String
+        let userCode: String
+        let verificationURL: URL
+        let expiresIn: Int
+        let interval: Int
+    }
+
+    enum PollResult {
+        case pending, slowDown, denied, expired
+        case token(String)
+        case failed(String)
+    }
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }()
+
+    private static func postForm(_ urlString: String, fields: [String: String]) async throws -> Data {
+        guard let url = URL(string: urlString) else { throw GitHubUploadError.message("Invalid URL") }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("SakuraWallpaper", forHTTPHeaderField: "User-Agent")
+        var pairs: [String] = []
+        for (key, value) in fields {
+            let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
+            let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value
+            pairs.append(encodedKey + "=" + encodedValue)
+        }
+        request.httpBody = Data(pairs.joined(separator: "&").utf8)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw GitHubUploadError.message("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+        return data
+    }
+
+    static func requestDeviceCode(clientID: String) async throws -> DeviceCode {
+        let data = try await postForm("https://github.com/login/device/code", fields: [
+            "client_id": clientID,
+            "scope": "repo read:user",
+        ])
+        let response = try JSONDecoder().decode(DeviceCodeResponse.self, from: data)
+        guard let url = URL(string: response.verificationURI) else {
+            throw GitHubUploadError.message("Invalid verification URL")
+        }
+        return DeviceCode(deviceCode: response.deviceCode, userCode: response.userCode, verificationURL: url,
+                          expiresIn: response.expiresIn, interval: response.interval)
+    }
+
+    static func pollAccessToken(clientID: String, deviceCode: String) async throws -> PollResult {
+        let data = try await postForm("https://github.com/login/oauth/access_token", fields: [
+            "client_id": clientID,
+            "device_code": deviceCode,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        ])
+        let response = try JSONDecoder().decode(TokenResponse.self, from: data)
+        if let token = response.accessToken, !token.isEmpty { return .token(token) }
+        switch response.error {
+        case "authorization_pending": return .pending
+        case "slow_down": return .slowDown
+        case "access_denied": return .denied
+        case "expired_token": return .expired
+        default: return .failed(response.errorDescription ?? response.error ?? "unknown_error")
+        }
+    }
+
+    static func currentUser(token: String) async throws -> String {
+        let data = try await authorizedData("https://api.github.com/user", token: token)
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let login = json["login"] as? String, !login.isEmpty else {
+            throw GitHubUploadError.message("Invalid user response")
+        }
+        return login
+    }
+
+    static func repositories(token: String) async throws -> [GitHubRepository] {
+        let data = try await authorizedData("https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member", token: token)
+        guard let array = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw GitHubUploadError.message("Invalid repository response")
+        }
+        return array.compactMap { item in
+            guard let fullName = item["full_name"] as? String,
+                  let owner = item["owner"] as? [String: Any], let ownerLogin = owner["login"] as? String,
+                  let name = item["name"] as? String else { return nil }
+            let branch = item["default_branch"] as? String ?? FeaturedWallpaperCatalog.defaultBranch
+            let isPrivate = item["private"] as? Bool ?? false
+            return GitHubRepository(fullName: fullName, owner: ownerLogin, name: name, defaultBranch: branch, isPrivate: isPrivate)
+        }
+    }
+
+    private static func authorizedData(_ urlString: String, token: String) async throws -> Data {
+        guard let url = URL(string: urlString) else { throw GitHubUploadError.message("Invalid URL") }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("SakuraWallpaper", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw GitHubUploadError.message("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+        return data
+    }
+}
+
 // MARK: - Draft model
 
 struct WallpaperUploadDraft: Identifiable {
@@ -305,7 +559,7 @@ final class WallpaperUploaderModel: ObservableObject {
 
         let tag = "wallpapers-\(batchStamp())"
         let release = try await client.createRelease(tag: tag, title: "精选壁纸 \(tag.replacingOccurrences(of: "wallpapers-", with: ""))",
-                                                       notes: "通过 SakuraWallpaper 壁纸上传套件发布")
+                                                       notes: "通过 SakuraWallpaper 壁纸上传发布")
         var records: [[String: Any]] = []
         let uploadWeight = 0.92
         let perDraft = uploadWeight / Double(drafts.count)
@@ -319,9 +573,11 @@ final class WallpaperUploaderModel: ObservableObject {
             guard let preview = await makePreviewData(for: draft) else {
                 throw GitHubUploadError.message("upload.previewFailed".localized(title))
             }
+            let motionPreview: Data? = draft.mediaType == .video ? await makeMotionPreview(for: draft) : nil
             let previewName = "\(identifier).preview.\(preview.ext)"
             let originalPart = perDraft * 0.88
             let previewPart = perDraft * 0.12
+            let hasMotion = motionPreview != nil
             let originalCallback: @Sendable (Int64, Int64) -> Void = { sent, total in
                 let ratio = total > 0 ? min(1, Double(sent) / Double(total)) : 0
                 Task { @MainActor in uploadProgress(base + originalPart * ratio) }
@@ -330,21 +586,35 @@ final class WallpaperUploaderModel: ObservableObject {
                                               progress: originalCallback)
             let previewCallback: @Sendable (Int64, Int64) -> Void = { sent, total in
                 let ratio = total > 0 ? min(1, Double(sent) / Double(total)) : 0
-                Task { @MainActor in uploadProgress(base + originalPart + previewPart * ratio) }
+                let weight = hasMotion ? 0.3 : 1.0
+                Task { @MainActor in uploadProgress(base + originalPart + previewPart * weight * ratio) }
             }
             _ = try await client.uploadAsset(release.uploadURL, name: previewName, data: preview.data,
                                               progress: previewCallback)
+            var previewVideoURLString: String?
+            if let motionPreview {
+                let motionName = "\(identifier).preview.mp4"
+                let motionCallback: @Sendable (Int64, Int64) -> Void = { sent, total in
+                    let ratio = total > 0 ? min(1, Double(sent) / Double(total)) : 0
+                    Task { @MainActor in uploadProgress(base + originalPart + previewPart * (0.3 + 0.7 * ratio)) }
+                }
+                _ = try await client.uploadAsset(release.uploadURL, name: motionName, data: motionPreview,
+                                                  progress: motionCallback)
+                previewVideoURLString = motionName
+            }
             uploadProgress(base + originalPart + previewPart)
             guard let sha = await sha256Hex(of: draft.sourceURL) else {
                 throw GitHubUploadError.message("upload.readFailed".localized(draft.sourceURL.lastPathComponent))
             }
             let bytes = Int64((try? draft.sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? Int(draft.bytes))
             let releaseBase = "https://github.com/\(client.owner)/\(client.repo)/releases/download/\(tag)/"
-            records.append([
+            var record: [String: Any] = [
                 "id": identifier, "title": title, "width": draft.width, "height": draft.height,
                 "bytes": bytes, "tags": Array(draft.tags).sorted(),
                 "preview": releaseBase + previewName, "download": releaseBase + originalName, "sha256": sha,
-            ])
+            ]
+            if let previewVideoURLString { record["previewVideo"] = releaseBase + previewVideoURLString }
+            records.append(record)
         }
         uploadProgress(0.95)
         let merged: [String: Any] = ["schema": 1, "tags": tagObjects, "wallpapers": records + existingWallpapers]
@@ -381,6 +651,38 @@ final class WallpaperUploaderModel: ObservableObject {
         if let webp = WebPEncoder.encode(cgImage, quality: 85) { return (webp, "webp") }
         if let jpeg = jpegData(from: cgImage) { return (jpeg, "jpg") }
         return nil
+    }
+
+    private static func makeMotionPreview(for draft: WallpaperUploadDraft) async -> Data? {
+        let asset = AVURLAsset(url: draft.sourceURL)
+        do {
+            guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+            let duration = try await asset.load(.duration)
+            let seconds = CMTimeGetSeconds(duration)
+            let clipSeconds = seconds.isFinite && seconds > 0 ? min(3.0, seconds) : 3.0
+            let clipDuration = CMTime(seconds: clipSeconds, preferredTimescale: 600)
+            let composition = AVMutableComposition()
+            guard let compositionTrack = composition.addMutableTrack(withMediaType: .video,
+                                                                     preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            try compositionTrack.insertTimeRange(CMTimeRange(start: .zero, duration: clipDuration), of: videoTrack, at: .zero)
+            compositionTrack.preferredTransform = try await videoTrack.load(.preferredTransform)
+            guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPreset640x480) else { return nil }
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent("SakuraMotion-\(UUID().uuidString).mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            export.outputURL = output
+            export.outputFileType = .mp4
+            export.shouldOptimizeForNetworkUse = true
+            export.fileLengthLimit = 2 * 1024 * 1024
+            let completed: Bool = await withCheckedContinuation { continuation in
+                export.exportAsynchronously {
+                    continuation.resume(returning: export.status == .completed)
+                }
+            }
+            guard completed else { return nil }
+            return try? Data(contentsOf: output)
+        } catch {
+            return nil
+        }
     }
 
     private static func jpegData(from image: CGImage) -> Data? {
@@ -717,6 +1019,19 @@ struct WallpaperUploaderView: View {
                 }
             }
             .frame(width: 150, height: 84)
+            .overlay(alignment: .bottomTrailing) {
+                if value.mediaType == .video {
+                    HStack(spacing: 3) {
+                        StudioIcon(.play, size: 10)
+                        Text("featured.videoBadge".localized)
+                    }
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.68), in: Capsule())
+                    .padding(6)
+                }
+            }
             .background(colors.control)
             .clipShape(RoundedRectangle(cornerRadius: StudioLayout.thumbRadius))
             .clipped()

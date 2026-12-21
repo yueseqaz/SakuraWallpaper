@@ -191,6 +191,7 @@
 "featured.cached" = "Couldn’t refresh. Showing the saved catalog.";
 "featured.download" = "Download Wallpaper";
 "featured.downloadItem" = "Download %@";
+"featured.videoBadge" = "Video";
 "featured.downloadLocation" = "Featured Wallpaper Downloads";
 "featured.chooseFolder" = "Choose Folder";
 "featured.openFolder" = "Open Folder";
@@ -222,7 +223,7 @@
 "update.failed.message" = "Couldn’t check GitHub Releases right now. Please try again later.";
 
 // Upload kit
-"upload.title" = "Wallpaper Upload Kit";
+"upload.title" = "Wallpaper Upload";
 "upload.targetUnset" = "Target: not configured";
 "upload.target" = "Target: %@/%@ · branch %@";
 "upload.configure" = "Configure GitHub";
@@ -255,11 +256,26 @@
 "prefs.general" = "Appearance & Language";
 "prefs.behavior" = "Launch & Behavior";
 "prefs.github" = "GitHub Repository & Uploads";
-"prefs.githubGuide" = "1. Create or fork a GitHub repository with a README (an empty repository gets a default wallpaper-source/catalog.json on first upload).\n2. Generate a Personal Access Token with repo scope.\n3. Fill in the fields below, save, then publish from Wallpaper Upload Kit.";
+"prefs.githubGuide" = "Use Sign in with GitHub to authorize and pick a repository automatically, or fill in the fields below manually.\n1. Create or fork a GitHub repository with a README (an empty repository gets a default wallpaper-source/catalog.json on first upload).\n2. Generate a Personal Access Token with repo scope.\n3. Fill in the fields below, save, then publish from Wallpaper Upload.";
 "prefs.owner" = "Repository Owner";
 "prefs.repo" = "Repository Name";
 "prefs.branch" = "Branch";
 "prefs.token" = "Personal Access Token";
+"prefs.oauthLogin" = "Sign in with GitHub";
+"prefs.oauthCancel" = "Cancel Authorization";
+"prefs.oauthRequesting" = "Requesting a GitHub verification code…";
+"prefs.oauthWaiting" = "Open GitHub in your browser and enter this code:";
+"prefs.oauthPending" = "Waiting for you to authorize in the browser…";
+"prefs.oauthCopyCode" = "Copy Code";
+"prefs.oauthOpenBrowser" = "Open GitHub Authorization";
+"prefs.oauthSignedIn" = "Signed in: %@";
+"prefs.oauthFailed" = "GitHub authorization failed: %@";
+"prefs.oauthExpired" = "The code expired. Please sign in again.";
+"prefs.oauthDenied" = "GitHub authorization was denied.";
+"prefs.chooseRepo" = "Repository";
+"prefs.chooseRepoPlaceholder" = "Choose a repository";
+"prefs.loadRepos" = "Refresh Repositories";
+"prefs.noRepos" = "No repositories found. Create one on GitHub first.";
 "prefs.createRepo" = "Create Repo";
 "prefs.createToken" = "Create Token";
 "prefs.saveConfig" = "Save Config";

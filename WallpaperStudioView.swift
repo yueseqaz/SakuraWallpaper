@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 // Resolve the property wrapper explicitly; the macOS 27 CLT SDK also declares a
@@ -804,6 +805,13 @@ private struct FeaturedWallpaperCard: View {
     let colors: StudioColors
     @StudioState private var image: NSImage?
     @StudioState private var isLoading = true
+    @StudioState private var hovering = false
+    @StudioState private var videoPreviewURL: URL?
+    @StudioState private var videoPreviewTemporary = false
+    @StudioState private var videoPreviewLoading = false
+    @StudioState private var videoPreviewToken = UUID()
+
+    private var isVideo: Bool { MediaType.detect(item.download) == .video }
 
     private var aspectRatio: CGFloat {
         let ratio = item.width > 0 && item.height > 0 ? CGFloat(item.width) / CGFloat(item.height) : 16.0 / 9.0
@@ -814,9 +822,24 @@ private struct FeaturedWallpaperCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
                 .overlay {
-                    if let image { Image(nsImage: image).resizable().scaledToFill() }
-                    else if isLoading { ProgressView().controlSize(.small) }
-                    else { StudioIcon(.image).foregroundColor(colors.muted) }
+                    ZStack(alignment: .bottomTrailing) {
+                        Group {
+                            if let videoPreviewURL {
+                                LoopingVideoView(url: videoPreviewURL)
+                            } else if let image {
+                                Image(nsImage: image).resizable().scaledToFill()
+                            } else if isLoading || videoPreviewLoading {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                StudioIcon(.image).foregroundColor(colors.muted)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if isVideo {
+                            VideoBadge(isLoading: videoPreviewLoading)
+                                .padding(8)
+                        }
+                    }
                 }
                 .background(colors.control)
                 .clipped()
@@ -839,11 +862,51 @@ private struct FeaturedWallpaperCard: View {
                 .accessibilityLabel("featured.downloadItem".localized(item.title))
             }
         }
+        .onHover { inside in
+            hovering = inside
+            if inside { startVideoPreview() } else { stopVideoPreview() }
+        }
+        .onDisappear { stopVideoPreview() }
         .task(id: item.download) {
             isLoading = image == nil
             image = await browser.image(for: item)
             isLoading = false
+            if isVideo { await browser.prefetchVideoPreview(for: item) }
         }
+    }
+
+    private func startVideoPreview() {
+        guard isVideo, item.previewVideo != nil, videoPreviewURL == nil else { return }
+        if let cached = browser.cachedVideoPreviewURL(for: item) {
+            videoPreviewToken = UUID()
+            videoPreviewTemporary = false
+            videoPreviewURL = cached
+            return
+        }
+        let token = UUID()
+        videoPreviewToken = token
+        videoPreviewLoading = true
+        Task { @MainActor in
+            let resource = await browser.videoPreview(for: item)
+            guard videoPreviewToken == token, hovering else {
+                if let resource, resource.temporary { try? FileManager.default.removeItem(at: resource.url) }
+                return
+            }
+            videoPreviewLoading = false
+            if let resource {
+                videoPreviewURL = resource.url
+                videoPreviewTemporary = resource.temporary
+            }
+        }
+    }
+
+    private func stopVideoPreview() {
+        guard videoPreviewURL != nil || videoPreviewLoading else { return }
+        videoPreviewToken = UUID()
+        videoPreviewLoading = false
+        if videoPreviewTemporary, let url = videoPreviewURL { try? FileManager.default.removeItem(at: url) }
+        videoPreviewTemporary = false
+        videoPreviewURL = nil
     }
 }
 
@@ -885,6 +948,94 @@ private struct FeaturedCacheControls: View {
                 .disabled(browser.cacheBytes == 0)
         }
     }
+}
+
+private struct VideoBadge: View {
+    var isLoading = false
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if isLoading {
+                ProgressView().controlSize(.small).scaleEffect(0.55).frame(width: 10, height: 10)
+            } else {
+                StudioIcon(.play, size: 10)
+            }
+            Text("featured.videoBadge".localized)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundColor(.white)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(Color.black.opacity(0.68), in: Capsule())
+        .accessibilityLabel("featured.videoBadge".localized)
+    }
+}
+
+private struct LoopingVideoView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> LoopingVideoContainerView {
+        let view = LoopingVideoContainerView()
+        view.configure(url: url)
+        return view
+    }
+
+    func updateNSView(_ nsView: LoopingVideoContainerView, context: Context) {
+        nsView.configure(url: url)
+    }
+}
+
+final class LoopingVideoContainerView: NSView {
+    private var player: AVPlayer?
+    private var playerLayer: AVPlayerLayer?
+    private var loopObserver: NSObjectProtocol?
+    private var currentURL: URL?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        playerLayer?.frame = bounds
+    }
+
+    func configure(url: URL) {
+        if currentURL == url, player != nil { return }
+        stop()
+        currentURL = url
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.actionAtItemEnd = .none
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspectFill
+        layer.frame = bounds
+        self.layer?.addSublayer(layer)
+        loopObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak player] _ in
+            player?.seek(to: .zero)
+            player?.play()
+        }
+        self.player = player
+        self.playerLayer = layer
+        player.play()
+    }
+
+    func stop() {
+        player?.pause()
+        if let loopObserver { NotificationCenter.default.removeObserver(loopObserver) }
+        loopObserver = nil
+        playerLayer?.removeFromSuperlayer()
+        playerLayer = nil
+        player = nil
+        currentURL = nil
+    }
+
+    deinit { stop() }
 }
 
 private struct WallpaperTransferBar: View {
@@ -954,6 +1105,8 @@ private struct GitHubConfigSection: View {
     @StudioState private var token: String
     @StudioState private var statusMessage = ""
     @StudioState private var statusFailed = false
+    @StudioState private var selectedRepo = ""
+    @StateObject private var oauth = GitHubOAuthSession()
 
     init(colors: StudioColors, initialOwner: String, initialRepo: String, initialBranch: String,
          save: @escaping (String, String, String, String) -> String?) {
@@ -973,6 +1126,79 @@ private struct GitHubConfigSection: View {
             Text("prefs.githubGuide".localized)
                 .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(oauth.isAuthorizing ? "prefs.oauthCancel".localized : "prefs.oauthLogin".localized) {
+                    if oauth.isAuthorizing {
+                        oauth.cancel()
+                    } else {
+                        oauth.start { accessToken, loginName in
+                            owner = loginName
+                            token = accessToken
+                            selectedRepo = ""
+                            statusMessage = ""
+                            statusFailed = false
+                        }
+                    }
+                }
+                .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                if let loginName = oauth.login, !loginName.isEmpty {
+                    Text("prefs.oauthSignedIn".localized(loginName))
+                        .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            if oauth.isAuthorizing {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let code = oauth.userCode {
+                        Text("prefs.oauthWaiting".localized)
+                            .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                        HStack(spacing: 8) {
+                            Text(code)
+                                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                .textSelection(.enabled)
+                            Spacer(minLength: 0)
+                            Button("prefs.oauthCopyCode".localized) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(code, forType: .string)
+                            }
+                            .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                        }
+                    }
+                    Text(oauth.statusMessage.isEmpty ? "prefs.oauthRequesting".localized : oauth.statusMessage)
+                        .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                    if let url = oauth.verificationURL {
+                        Button("prefs.oauthOpenBrowser".localized) { NSWorkspace.shared.open(url) }
+                            .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(colors.control, in: RoundedRectangle(cornerRadius: StudioLayout.thumbRadius))
+            }
+            if !oauth.errorMessage.isEmpty {
+                Text(oauth.errorMessage)
+                    .font(.system(size: StudioLayout.caption)).foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Text("prefs.chooseRepo".localized)
+                    .font(.system(size: StudioLayout.caption)).foregroundColor(colors.muted)
+                Picker("", selection: $selectedRepo) {
+                    Text("prefs.chooseRepoPlaceholder".localized).tag("")
+                    ForEach(oauth.repositories) { repository in
+                        Text(repository.displayName).tag(repository.fullName)
+                    }
+                }
+                .labelsHidden()
+                .disabled(oauth.repositories.isEmpty)
+                Spacer(minLength: 0)
+                Button("prefs.loadRepos".localized) {
+                    Task { await oauth.loadRepositories(token: token) }
+                }
+                .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || oauth.isLoadingRepositories)
+            }
             HStack(alignment: .top, spacing: 8) {
                 field("prefs.owner", text: $owner)
                 field("prefs.repo", text: $repo)
@@ -1007,6 +1233,24 @@ private struct GitHubConfigSection: View {
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 12)
+        .onChange(of: selectedRepo) { fullName in
+            guard let selected = oauth.repositories.first(where: { $0.fullName == fullName }) else { return }
+            owner = selected.owner
+            repo = selected.name
+            branch = selected.defaultBranch
+            if let error = save(owner, repo, branch, token) {
+                statusMessage = error
+                statusFailed = true
+            } else {
+                statusMessage = "prefs.saved".localized
+                statusFailed = false
+            }
+        }
+        .task {
+            if oauth.repositories.isEmpty, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                await oauth.loadRepositories(token: token)
+            }
+        }
     }
 
     private func field(_ title: String, text: Binding<String>, secure: Bool = false) -> some View {

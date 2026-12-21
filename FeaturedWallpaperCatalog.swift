@@ -17,6 +17,7 @@ struct FeaturedWallpaperCatalog: Decodable {
         let bytes: Int64
         let tags: [String]
         let preview: URL?
+        let previewVideo: URL?
         let download: URL
         let sha256: String
     }
@@ -60,7 +61,8 @@ struct FeaturedWallpaperCatalog: Decodable {
                   (1...maxWallpaperBytes).contains(item.bytes) && Set(item.tags).isSubset(of: tagIDs) &&
                   item.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil &&
                   Self.isReleaseAsset(item.download, owner: owner, repo: repo) && MediaType.detect(item.download) != .unsupported &&
-                  (item.preview.map { Self.isReleaseAsset($0, owner: owner, repo: repo) && MediaType.detect($0) == .image } ?? true)
+                  (item.preview.map { Self.isReleaseAsset($0, owner: owner, repo: repo) && MediaType.detect($0) == .image } ?? true) &&
+                  (item.previewVideo.map { Self.isReleaseAsset($0, owner: owner, repo: repo) && MediaType.detect($0) == .video } ?? true)
               }) else { throw InvalidCatalog() }
         return catalog
     }
