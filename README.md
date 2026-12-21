@@ -114,7 +114,7 @@ Under **Preferences → GitHub Repository & Uploads**, two tabs are available: *
 - **Battery Saver** - Enable low-battery auto pause (<=20% and not charging)
 - **Next Wallpaper** - Includes `All Screens` plus per-screen next actions (shortcut `n` applies to all screens)
 - **Recent** - Apply a previously used file without replacing the wallpaper list
-- **Software Updates** - Click **Check for Updates** in Preferences to check GitHub Releases
+- **Software Updates** - Checks silently in the background at launch; when an update is available, Preferences and About show a red dot with release notes and one-click DMG download; manual **Check for Updates** remains in Preferences
 
 Language and software update settings are now managed in **Preferences**.
 

@@ -93,7 +93,7 @@ open build/SakuraWallpaper.app
 
 侧栏的 **壁纸上传** 页面可以选择本地图片或视频，填写标题、ID 和标签后直接发布到配置的 GitHub 仓库：图片会自动生成 2048px WebP 浏览图；视频会自动生成 WebP 封面和短 H.264 动态预览；随后创建 `wallpapers-*` Release、上传原文件和预览文件，并更新仓库里的 `wallpaper-source/catalog.json`。
 
-在 **偏好设置 → GitHub 仓库与上传** 中提供两个 Tab：「GitHub 登录」通过 GitHub OAuth Device Flow 在浏览器输入验证码授权后自动读取用户名、选择仓库并填入默认分支；「手动配置」可以手动填写仓库信息与带 `repo` 权限的 Personal Access Token。Token 保存在本地偏好设置中，不使用钥匙串。精选壁纸目录也会使用这里配置的仓库和分支；未配置时默认使用官方仓库，首次上传到空仓库时会自动创建默认目录。内置的 `wallpaper-source/prepare-release.py` 仍可用于本地批量发布。
+在 **偏好设置 → GitHub 仓库与上传** 中提供两个 Tab：「GitHub 登录」通过 GitHub OAuth Device Flow 在浏览器输入验证码授权后自动读取用户名、选择仓库并填入默认分支；「手动配置」可以手动填写仓库信息与带 `repo` 权限的 Personal Access Token。支持退出 GitHub 登录、清空 Token、在 App 内直接创建新仓库；OAuth 令牌过期时会自动刷新。Token 保存在本地偏好设置中，不使用钥匙串。精选壁纸目录也会使用这里配置的仓库和分支；未配置时默认使用官方仓库，首次上传到空仓库时会自动创建默认目录。内置的 `wallpaper-source/prepare-release.py` 仍可用于本地批量发布。
 
 ### 系统桌面图同步说明
 
@@ -114,7 +114,7 @@ open build/SakuraWallpaper.app
 - **省电模式** - 开启低电量自动暂停（<=20% 且未充电）
 - **下一张壁纸** - 支持“所有屏幕”与“按屏幕切换下一张”（快捷键 `n` 作用于所有屏幕）
 - **最近使用** - 切换到用过的壁纸，保留列表中的其他壁纸
-- **软件更新** - 在偏好设置中点击 **检查更新**，检查 GitHub Releases
+- **软件更新** - 启动后后台静默检查更新；发现新版本时在偏好设置和关于页显示红点，可查看更新内容并直接下载 DMG 打开；也可在偏好设置中手动点击 **检查更新**
 
 语言和软件更新设置已移至 **偏好设置**。
 
