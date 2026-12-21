@@ -137,27 +137,42 @@ xattr -cr /Applications/SakuraWallpaper.app
 
 ```
 SakuraWallpaper/
-├── AppDelegate.swift          # 应用生命周期和状态栏
-├── MainWindowController.swift # 主窗口界面
-├── WallpaperManager.swift     # 壁纸播放引擎
-├── ScreenPlayer.swift         # 单屏幕播放器
-├── SettingsManager.swift      # 用户偏好设置存储
-├── Localization.swift         # 本地化辅助
-├── MediaType.swift            # 文件类型检测
-├── ThumbnailItem.swift        # 预览网格项
-├── AboutWindowController.swift # 关于窗口
-├── main.swift                 # 入口文件
-├── build.sh                   # 构建脚本
-├── AppIcon.icns               # 应用图标
-├── Casks/
-│   └── sakura-wallpaper.rb    # Homebrew Cask
-├── Resources/
-│   ├── en.lproj/              # 英文字符串
-│   └── zh-Hans.lproj/         # 中文字符串
-├── README.md                  # 英文文档
-├── README_CN.md               # 中文文档
-├── LICENSE                    # MIT 许可证
-└── .gitignore                 # Git 忽略规则
+├── Sources/
+│   ├── SakuraWallpaper/              # App 入口与界面
+│   │   ├── main.swift
+│   │   ├── AppDelegate.swift
+│   │   ├── MainWindowController.swift
+│   │   ├── WallpaperStudioView.swift
+│   │   ├── WallpaperUploaderView.swift
+│   │   ├── FeaturedWallpaperBrowser.swift
+│   │   ├── StudioPreviewSurface.swift
+│   │   ├── WebPEncoder.swift
+│   │   ├── LucideIcon.swift
+│   │   └── AboutWindowController.swift
+│   └── SakuraWallpaperCore/          # 核心库（SwiftPM target）
+│       ├── WallpaperManager.swift
+│       ├── ScreenPlayer.swift
+│       ├── SettingsManager.swift
+│       ├── FeaturedWallpaperCatalog.swift
+│       ├── FeaturedWallpaperFile.swift
+│       └── ...
+├── Tests/SakuraWallpaperCoreTests/   # 单元测试
+├── Assets/
+│   ├── AppIcon.icns                  # 应用图标
+│   └── bg.jpg                        # DMG 背景图
+├── Resources/                        # 本地化与图标资源
+├── Casks/                            # Homebrew Cask
+├── scripts/                          # 发布辅助脚本
+├── wallpaper-source/                 # 精选壁纸目录与发布工具
+├── docs/                             # 文档
+├── img/                              # README 截图
+├── build.sh                          # 构建脚本
+├── Package.swift                     # SwiftPM 配置
+├── SakuraWallpaper.entitlements      # 签名权限
+├── README.md                         # 英文文档
+├── README_CN.md                      # 中文文档
+├── LICENSE                           # MIT 许可证
+└── .gitignore                        # Git 忽略规则
 ```
 
 ## 参与贡献

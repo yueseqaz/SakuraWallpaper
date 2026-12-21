@@ -17,31 +17,33 @@ mkdir -p "$APP_DIR/Contents/Resources"
 # 而 -target 在仅有 Command Line Tools 的环境下也能交叉编译
 
 SOURCES=(
-    Screen_Config.swift
-    SettingsManager.swift
-    WallpaperBehavior.swift
-    MediaType.swift
-    PlaylistBuilder.swift
-    AsyncWorkLimiter.swift
-    Localization.swift
-    LucideIcon.swift
-    PerformanceMonitor.swift
-    ScreenPlayer.swift
-    WallpaperManager.swift
-    MainWindowController.swift
-    WallpaperStudioView.swift
-    StudioPreviewSurface.swift
-    FeaturedWallpaperFile.swift
-    FeaturedWallpaperBrowser.swift
-    WebPEncoder.swift
-    WallpaperUploaderView.swift
-    FeaturedWallpaperCatalog.swift
-    ThumbnailItem.swift
-    ThumbnailProvider.swift
-    LegacyWallpaperSelection.swift
-    AboutWindowController.swift
-    AppDelegate.swift
-    main.swift
+    # Core library
+    Sources/SakuraWallpaperCore/Screen_Config.swift
+    Sources/SakuraWallpaperCore/SettingsManager.swift
+    Sources/SakuraWallpaperCore/WallpaperBehavior.swift
+    Sources/SakuraWallpaperCore/MediaType.swift
+    Sources/SakuraWallpaperCore/PlaylistBuilder.swift
+    Sources/SakuraWallpaperCore/AsyncWorkLimiter.swift
+    Sources/SakuraWallpaperCore/Localization.swift
+    Sources/SakuraWallpaperCore/PerformanceMonitor.swift
+    Sources/SakuraWallpaperCore/ScreenPlayer.swift
+    Sources/SakuraWallpaperCore/WallpaperManager.swift
+    Sources/SakuraWallpaperCore/ThumbnailItem.swift
+    Sources/SakuraWallpaperCore/ThumbnailProvider.swift
+    Sources/SakuraWallpaperCore/LegacyWallpaperSelection.swift
+    Sources/SakuraWallpaperCore/FeaturedWallpaperCatalog.swift
+    Sources/SakuraWallpaperCore/FeaturedWallpaperFile.swift
+    # App target
+    Sources/SakuraWallpaper/LucideIcon.swift
+    Sources/SakuraWallpaper/MainWindowController.swift
+    Sources/SakuraWallpaper/WallpaperStudioView.swift
+    Sources/SakuraWallpaper/StudioPreviewSurface.swift
+    Sources/SakuraWallpaper/FeaturedWallpaperBrowser.swift
+    Sources/SakuraWallpaper/WebPEncoder.swift
+    Sources/SakuraWallpaper/WallpaperUploaderView.swift
+    Sources/SakuraWallpaper/AboutWindowController.swift
+    Sources/SakuraWallpaper/AppDelegate.swift
+    Sources/SakuraWallpaper/main.swift
 )
 
 FRAMEWORKS=(
@@ -99,7 +101,7 @@ lipo -info "$BINARY"
 cp -R Resources "$APP_DIR/Contents/"
 
 # 复制图标
-cp AppIcon.icns "$APP_DIR/Contents/Resources/"
+cp Assets/AppIcon.icns "$APP_DIR/Contents/Resources/"
 
 # 打包 libwebp 用于生成 WebP 浏览图（运行时 dlopen，缺失时自动回退 JPEG）
 WEBP_PREFIX=""
@@ -159,7 +161,7 @@ if [ "$1" = "dmg" ]; then
     # 压缩背景图
     python3 -c "
 from PIL import Image
-img = Image.open('bg.jpg')
+img = Image.open('Assets/bg.jpg')
 img = img.resize((500, 320), Image.LANCZOS)
 img.save('bg.png', optimize=True)
 "
@@ -171,7 +173,7 @@ img.save('bg.png', optimize=True)
     # 用 create-dmg 打包（需 brew install create-dmg）
     create-dmg \
       --volname "$APP_NAME" \
-      --volicon "AppIcon.icns" \
+      --volicon "Assets/AppIcon.icns" \
       --background "bg.png" \
       --window-pos 100 100 \
       --window-size 500 320 \

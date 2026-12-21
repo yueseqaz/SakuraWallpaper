@@ -137,27 +137,42 @@ This removes the quarantine attribute that macOS applies to apps downloaded from
 
 ```
 SakuraWallpaper/
-├── AppDelegate.swift          # App lifecycle and status bar
-├── MainWindowController.swift # Main window UI
-├── WallpaperManager.swift     # Wallpaper playback engine
-├── ScreenPlayer.swift         # Individual screen player
-├── SettingsManager.swift      # User preferences storage
-├── Localization.swift         # Localization helper
-├── MediaType.swift            # File type detection
-├── ThumbnailItem.swift        # Collection view item for previews
-├── AboutWindowController.swift # About window
-├── main.swift                 # Entry point
-├── build.sh                   # Build script
-├── AppIcon.icns               # App icon
-├── Casks/
-│   └── sakura-wallpaper.rb    # Homebrew Cask
-├── Resources/
-│   ├── en.lproj/              # English strings
-│   └── zh-Hans.lproj/         # Chinese strings
-├── README.md                  # English documentation
-├── README_CN.md               # Chinese documentation
-├── LICENSE                    # MIT License
-└── .gitignore                 # Git ignore rules
+├── Sources/
+│   ├── SakuraWallpaper/              # App entry point and UI
+│   │   ├── main.swift
+│   │   ├── AppDelegate.swift
+│   │   ├── MainWindowController.swift
+│   │   ├── WallpaperStudioView.swift
+│   │   ├── WallpaperUploaderView.swift
+│   │   ├── FeaturedWallpaperBrowser.swift
+│   │   ├── StudioPreviewSurface.swift
+│   │   ├── WebPEncoder.swift
+│   │   ├── LucideIcon.swift
+│   │   └── AboutWindowController.swift
+│   └── SakuraWallpaperCore/          # Core library (SwiftPM target)
+│       ├── WallpaperManager.swift
+│       ├── ScreenPlayer.swift
+│       ├── SettingsManager.swift
+│       ├── FeaturedWallpaperCatalog.swift
+│       ├── FeaturedWallpaperFile.swift
+│       └── ...
+├── Tests/SakuraWallpaperCoreTests/   # Unit tests
+├── Assets/
+│   ├── AppIcon.icns                  # App icon
+│   └── bg.jpg                        # DMG background
+├── Resources/                        # Localizations and icons
+├── Casks/                            # Homebrew Cask
+├── scripts/                          # Release helper scripts
+├── wallpaper-source/                 # Featured catalog and publishing tools
+├── docs/                             # Documentation
+├── img/                              # README screenshots
+├── build.sh                          # Build script
+├── Package.swift                     # SwiftPM manifest
+├── SakuraWallpaper.entitlements      # Signing entitlements
+├── README.md                         # English documentation
+├── README_CN.md                      # Chinese documentation
+├── LICENSE                           # MIT license
+└── .gitignore                        # Git ignore rules
 ```
 
 ## Contributing
