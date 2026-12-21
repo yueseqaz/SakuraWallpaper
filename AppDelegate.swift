@@ -15,17 +15,35 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var autoPauseItem: NSMenuItem!
     var nextMenuItem: NSMenuItem!
     var nextWallpaperMenu: NSMenu!
-    var languageMenu: NSMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.installEditingMenu()
         wallpaperManager = WallpaperManager()
         setupStatusBar()
 
         SettingsManager.shared.runCleanSlateInitIfNeeded()
+        LegacyWallpaperSelection.restoreIfNeeded()
         wallpaperManager.restoreAllScreens()
         if !SettingsManager.shared.onboardingCompleted {
             mainWindowController().runOnboardingIfNeeded()
         }
+    }
+
+    // The status-item menu is not a main menu. Register standard edit shortcuts with
+    // the app so AppKit can route them to the focused text field or text view.
+    static func installEditingMenu() {
+        let mainMenu = NSMenu()
+        mainMenu.addItem(NSMenuItem()) // AppKit reserves the first item for the application menu.
+        let editMenu = NSMenu(title: "menu.edit".localized)
+        editMenu.addItem(withTitle: "menu.cut".localized, action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "menu.copy".localized, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "menu.paste".localized, action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "menu.selectAll".localized, action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editItem = NSMenuItem()
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+        NSApp.mainMenu = mainMenu
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -37,7 +55,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "🌸"
+        statusItem.button?.image = LucideIcon.flower.image(at: 18)
+        statusItem.button?.setAccessibilityLabel("app.name".localized)
 
         let menu = NSMenu()
 
@@ -61,20 +80,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         nextMenuItem.submenu = nextWallpaperMenu
         menu.addItem(nextMenuItem)
 
-        let stopItem = NSMenuItem(title: "menu.stopWallpaper".localized, action: #selector(stopWallpaper), keyEquivalent: "s")
-        stopItem.target = self
-        menu.addItem(stopItem)
-
-        menu.addItem(.separator())
-
         autoPauseItem = NSMenuItem(title: "menu.autoPause".localized, action: #selector(toggleAutoPause), keyEquivalent: "")
         autoPauseItem.target = self
         menu.addItem(autoPauseItem)
-
-        languageMenu = NSMenu(title: "menu.language".localized)
-        let languageItem = NSMenuItem(title: "menu.language".localized, action: nil, keyEquivalent: "")
-        languageItem.submenu = languageMenu
-        menu.addItem(languageItem)
 
         menu.addItem(.separator())
 
@@ -82,16 +90,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let recentItem = NSMenuItem(title: "menu.recent".localized, action: nil, keyEquivalent: "")
         recentItem.submenu = recentMenu
         menu.addItem(recentItem)
-
-        let clearItem = NSMenuItem(title: "menu.clearHistory".localized, action: #selector(clearHistory), keyEquivalent: "")
-        clearItem.target = self
-        menu.addItem(clearItem)
-
-        menu.addItem(.separator())
-
-        let aboutItem = NSMenuItem(title: "menu.about".localized, action: #selector(showAbout), keyEquivalent: "")
-        aboutItem.target = self
-        menu.addItem(aboutItem)
 
         let quitItem = NSMenuItem(title: "menu.quit".localized, action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -105,14 +103,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func rebuildRecentMenu() {
         recentMenu.removeAllItems()
         let history = SettingsManager.shared.wallpaperHistory
-        if history.isEmpty {
-            let empty = NSMenuItem(title: "menu.empty".localized, action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            recentMenu.addItem(empty)
-            return
-        }
         for path in history {
-            guard FileManager.default.fileExists(atPath: path) else { continue }
+            var directory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &directory), !directory.boolValue,
+                  MediaType.detect(URL(fileURLWithPath: path)) != .unsupported else { continue }
             let filename = (path as NSString).lastPathComponent
             let item = NSMenuItem(title: filename, action: #selector(switchToRecent(_:)), keyEquivalent: "")
             item.representedObject = path
@@ -120,9 +114,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
             // Check if this path is currently active on any screen
             let isActive = NSScreen.screens.contains { screen in
-                let id = SettingsManager.screenIdentifier(screen)
-                let config = SettingsManager.shared.screenConfig(for: id)
-                return config.folderPath == path || config.wallpaperPath == path
+                wallpaperManager.currentFile(for: SettingsManager.screenIdentifier(screen))?.path == path
             }
             item.state = isActive ? .on : .off
 
@@ -131,6 +123,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             requestAsyncIcon(for: path, item: item)
 
             recentMenu.addItem(item)
+        }
+        if recentMenu.items.isEmpty {
+            let empty = NSMenuItem(title: "menu.empty".localized, action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            recentMenu.addItem(empty)
         }
     }
 
@@ -149,39 +146,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func switchToRecent(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else { return }
         let url = URL(fileURLWithPath: path)
-        
-        // Track which screens we've already handled via sync group propagation
-        var handledScreenIDs = Set<String>()
-        
-        for screen in NSScreen.screens {
-            let id = SettingsManager.screenIdentifier(screen)
-            if handledScreenIDs.contains(id) { continue }
-            
-            if isDir.boolValue {
-                var config = SettingsManager.shared.screenConfig(for: id)
-                config.folderPath = url.path
-                config.isFolderMode = true
-                wallpaperManager.setFolder(url: url, for: screen, config: config)
-            } else {
-                wallpaperManager.setWallpaper(url: url, for: screen)
+        var handledLinkedDisplays = false
+        do {
+            for screen in NSScreen.screens {
+                let linked = SettingsManager.shared.screenConfig(for: SettingsManager.screenIdentifier(screen)).isSynced
+                if linked && handledLinkedDisplays { continue }
+                try wallpaperManager.addWallpapers([url], to: screen, selectAdded: true)
+                if linked { handledLinkedDisplays = true }
             }
-            
-            // Mark this screen and all its synced peers as handled
-            handledScreenIDs.insert(id)
-            let config = SettingsManager.shared.screenConfig(for: id)
-            if config.isSynced {
-                for otherScreen in NSScreen.screens {
-                    let otherId = SettingsManager.screenIdentifier(otherScreen)
-                    if SettingsManager.shared.screenConfig(for: otherId).isSynced {
-                        handledScreenIDs.insert(otherId)
-                    }
-                }
-            }
+        } catch {
+            NSAlert(error: error).runModal()
         }
-        
         mainWindow?.updateUI()
         rebuildRecentMenu()
     }
@@ -213,38 +189,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             item.isEnabled = wallpaperManager.canGoNextWallpaper(for: screen)
             nextWallpaperMenu.addItem(item)
         }
-    }
-
-    private func rebuildLanguageMenu() {
-        languageMenu.removeAllItems()
-        let currentLanguage = SettingsManager.shared.language
-        
-        let languages = [
-            ("system", "language.system".localized),
-            ("en", "language.en".localized),
-            ("zh-Hans", "language.zh-Hans".localized)
-        ]
-        
-        for (code, name) in languages {
-            let item = NSMenuItem(title: name, action: #selector(switchLanguage(_:)), keyEquivalent: "")
-            item.representedObject = code
-            item.target = self
-            item.state = (code == currentLanguage) ? .on : .off
-            languageMenu.addItem(item)
-        }
-    }
-
-    @objc func switchLanguage(_ sender: NSMenuItem) {
-        guard let code = sender.representedObject as? String else { return }
-        SettingsManager.shared.language = code
-        rebuildLanguageMenu()
-        
-        let alert = NSAlert()
-        alert.messageText = "menu.language".localized
-        alert.informativeText = "language.restartHint".localized
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "alert.ok".localized)
-        alert.runModal()
     }
 
     @objc func openMain() {
@@ -327,6 +271,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateAutoPauseItem() {
         autoPauseItem.state = SettingsManager.shared.pauseWhenInvisible ? .on : .off
+        statusMenuItem.image = nil
         if !wallpaperManager.isActive {
             statusMenuItem.title = "menu.status".localized("ui.notSet".localized)
         } else {
@@ -342,20 +287,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 stateLabel = "ui.pausedAuto".localized
             }
             
-            // Get config from first active screen
-            let firstActiveScreen = NSScreen.screens.first
-            let firstID = firstActiveScreen.map { SettingsManager.screenIdentifier($0) } ?? ""
-            let config = SettingsManager.shared.screenConfig(for: firstID)
-            
-            let isRotating = config.isFolderMode && config.isRotationEnabled
-            let shuffleIcon = (isRotating && config.isShuffleMode) ? "🔀 " : ""
-            
-            if isRotating, let folderPath = config.folderPath {
-                let folderName = (folderPath as NSString).lastPathComponent
-                statusMenuItem.title = "\(shuffleIcon)\("menu.status.rotating".localized(folderName)) (\(stateLabel))"
-            } else if let url = firstActiveScreen.flatMap({ wallpaperManager.currentFile(for: SettingsManager.screenIdentifier($0)) }) {
-                let fileName = url.lastPathComponent
-                statusMenuItem.title = "menu.status.file".localized(fileName) + " (\(stateLabel))"
+            let firstID = NSScreen.screens.map(SettingsManager.screenIdentifier)
+                .first { wallpaperManager.currentFile(for: $0) != nil }
+            if let id = firstID, let url = wallpaperManager.currentFile(for: id) {
+                let config = SettingsManager.shared.screenConfig(for: id)
+                let rotating = wallpaperManager.playlist(for: id).count > 1 && config.isRotationEnabled
+                let key = rotating ? "menu.status.rotating" : "menu.status.file"
+                statusMenuItem.title = key.localized(url.lastPathComponent) + " (\(stateLabel))"
+                if rotating && config.isShuffleMode {
+                    statusMenuItem.image = LucideIcon.shuffle.image(at: 14, accessibilityDescription: "ui.shuffleMode".localized)
+                }
             } else {
                 statusMenuItem.title = "menu.status".localized(stateLabel)
             }
@@ -430,7 +371,6 @@ extension AppDelegate: NSMenuDelegate {
         rebuildRecentMenu()
         rebuildPauseMenu()
         rebuildNextWallpaperMenu()
-        rebuildLanguageMenu()
         updatePauseItem()
         updateAutoPauseItem()
     }

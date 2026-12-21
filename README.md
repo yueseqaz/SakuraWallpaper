@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v1.0.3`
+Current version: `v2.0.0`
 
 [Chinese Documentation](README_CN.md)
 
@@ -18,15 +18,16 @@ Sakura first.
 
 - Set videos (MP4, MOV, GIF) or images (PNG, JPG, HEIC, WebP) as desktop wallpaper
 - **System Desktop Sync**: Images are applied directly as the system desktop picture; videos sync the currently playing frame to the system desktop on wallpaper changes and lock/screen saver start
-- **Rotation Mode**: Select a folder to automatically cycle through wallpapers
-- **Per-Screen Independent Rotation**: Each display can keep its own folder path, playlist, interval, and shuffle state
-- **Synchronized Linking**: Link screens together to mathematically guarantee their rotation timers switch wallpapers at the exact same millisecond
-- **Dual-Preview Mode**: Live playback of the current wallpaper directly within the settings window, alongside an interactive thumbnail grid for folder contents
+- **Wallpaper List**: Add one or more files, preview them in a thumbnail grid, and rotate through the list automatically
+- **Featured Wallpapers**: Browse originals by tag from the configured GitHub repository, loading cached 2048 px WebP previews
+- **Wallpaper Upload Kit**: Pick local images or videos, generate previews, and publish to your own GitHub repository
+- **Per-Screen Independent Rotation**: Each display can save its own wallpaper list, interval, and shuffle setting
+- **Synchronized Linking**: Linked displays share a wallpaper list and switch wallpapers together
 - **Mission Control Resilience**: Wallpapers seamlessly span across all virtual spaces and instantly recover during monitor reattachments
 - **Low Battery Auto Pause**: Automatically pauses wallpaper playback when battery level is at or below 20% and not charging
 - Multi-display support with robust monitor detection
 - Video wallpaper with automatic loop playback
-- Recent wallpapers history for quick switching (Supports folders)
+- Recent wallpapers for quick switching
 - Launch at login support
 - Manual Pause/Resume control
 - Bilingual interface (English / Chinese)
@@ -74,15 +75,23 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 
 ## Usage
 
-1. **Drag** a wallpaper file/folder into the preview area, or **click the preview area** to choose in Finder
-2. Use the **Interval** stepper to set how often the wallpaper changes (in Rotation Mode)
-3. Enable **Shuffle** for randomized order
-4. Toggle **Battery Saver** to optimize energy usage while working in other apps or when the screen is off
-5. Use the screen dropdown to switch displays (prioritizes built-in displays first)
-6. Enable **Link Screens** to synchronize the current display's configuration and rotation timing with other linked screens
-7. Click **Stop Wallpaper** to clear the current screen's wallpaper
-8. Select a **New Screen Policy** to determine how newly connected monitors should behave (e.g., Inherit Sync Group)
-9. Right-click the status bar icon for quick controls
+1. Select a display in the sidebar, then click **Add Wallpapers** below the preview. Choose one or more files, or drag them onto the preview.
+2. Click a thumbnail to apply that wallpaper. To take it out of the list without deleting the file, right-click it and choose **Remove from List**.
+3. With two or more wallpapers, use **Rotation Settings** to adjust the interval, turn on **Shuffle**, or disable rotation.
+4. Click the link icon at the right of a display row to share a wallpaper list and rotation settings.
+5. Open the **Preferences** page in the sidebar to check for software updates, set battery-saving behavior, language, cache settings, or how new displays are configured.
+
+Existing single-wallpaper and folder configurations are migrated to a saved list when available. The list does not watch folders for new files.
+
+### Featured Wallpapers
+
+Open **Featured Wallpapers** in the sidebar and browse the project’s collection by tag. Wallpapers are shown as large images in a natural-aspect-ratio masonry layout loaded from the original files rather than thumbnails. Downloads are saved to the folder selected in **Preferences → Featured Wallpaper Downloads** (default `~/Library/Application Support/SakuraWallpaper/Featured Wallpapers`) and added to the selected display’s list without changing its wallpaper; click **Set as Wallpaper** or its library thumbnail to apply it. Preferences also includes **Open Folder** to open the current download directory. Publishing generates a high-quality 2048 px WebP browsing preview for each wallpaper; the feed only downloads and caches that preview, and the full original is saved only on an explicit download. Older entries without a preview fall back to deriving a local display cache from the original. The display cache uses least-recently-used eviction with a default 256 MB limit, configurable in Preferences with a clear-cache button. The [catalog and maintenance tools](wallpaper-source/) live in this repository; media is published as GitHub Release assets.
+
+### Wallpaper Upload Kit
+
+The **Wallpaper Upload Kit** page in the sidebar lets you pick local images or videos, edit title/ID/tags, and publish them directly to the configured GitHub repository: it generates a 2048 px WebP preview, creates a `wallpapers-*` Release, uploads the original and preview assets, and updates `wallpaper-source/catalog.json` in the repository.
+
+Configure the repository owner, name, branch, and a Personal Access Token with `repo` scope under **Preferences → GitHub Repository & Uploads**. The token is stored locally in preferences. Featured Wallpapers also reads from the configured repository and branch; an empty repository gets a default catalog on first upload. The bundled `wallpaper-source/prepare-release.py` remains available for local batch publishing.
 
 ### System Desktop Sync Behavior
 
@@ -102,10 +111,10 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 - **Pause** - Submenu with `All Screens` and per-screen pause/resume actions
 - **Battery Saver** - Enable low-battery auto pause (<=20% and not charging)
 - **Next Wallpaper** - Includes `All Screens` plus per-screen next actions (shortcut `n` applies to all screens)
-- **Clear Wallpaper** - Reset and remove current selection
-- **Recent** - Quick switch to previous wallpapers or folders
-- **Language** - Switch between English and Chinese
-- **Clear History** - Clear wallpaper history
+- **Recent** - Apply a previously used file without replacing the wallpaper list
+- **Software Updates** - Click **Check for Updates** in Preferences to check GitHub Releases
+
+Language and software update settings are now managed in **Preferences**.
 
 ## Fix "App is Damaged" Error
 

@@ -1,13 +1,13 @@
 #!/bin/bash
 
 APP_NAME="SakuraWallpaper"
-BUILD_DIR="build"
+BUILD_DIR="${BUILD_DIR:-build}"
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
-DEFAULT_APP_VERSION="1.0.3"
+DEFAULT_APP_VERSION="2.0.0"
 APP_VERSION="${APP_VERSION:-$DEFAULT_APP_VERSION}"
 
-# 清理
-rm -rf "$BUILD_DIR"
+# 只清理本次构建的应用，保留构建目录中的其他版本。
+rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS"
 mkdir -p "$APP_DIR/Contents/Resources"
 
@@ -24,12 +24,21 @@ SOURCES=(
     PlaylistBuilder.swift
     AsyncWorkLimiter.swift
     Localization.swift
+    LucideIcon.swift
     PerformanceMonitor.swift
     ScreenPlayer.swift
     WallpaperManager.swift
     MainWindowController.swift
+    WallpaperStudioView.swift
+    StudioPreviewSurface.swift
+    FeaturedWallpaperFile.swift
+    FeaturedWallpaperBrowser.swift
+    WebPEncoder.swift
+    WallpaperUploaderView.swift
+    FeaturedWallpaperCatalog.swift
     ThumbnailItem.swift
     ThumbnailProvider.swift
+    LegacyWallpaperSelection.swift
     AboutWindowController.swift
     AppDelegate.swift
     main.swift
@@ -53,19 +62,35 @@ swiftc -target arm64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
     -o "${BINARY}_arm64" \
     "${SOURCES[@]}" \
     "${FRAMEWORKS[@]}"
+if [ ! -f "${BINARY}_arm64" ]; then
+  echo "arm64 app compilation failed" >&2
+  exit 1
+fi
 
 echo "Compiling for x86_64 (Intel)..."
-swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
-    -o "${BINARY}_x86_64" \
-    "${SOURCES[@]}" \
-    "${FRAMEWORKS[@]}"
+SWIFT_COMPAT="$SDK_PATH/usr/lib/swift/macosx/libswiftCompatibility56.a"
+if lipo -info "$SWIFT_COMPAT" 2>/dev/null | grep -q "x86_64"; then
+  swiftc -target x86_64-apple-macosx"$DEPLOYMENT_TARGET" -sdk "$SDK_PATH" \
+      -o "${BINARY}_x86_64" \
+      "${SOURCES[@]}" \
+      "${FRAMEWORKS[@]}"
+else
+  echo "Skipping x86_64: installed Swift compatibility libraries are arm64-only."
+fi
 
 echo "Creating universal binary..."
-lipo -create -output "$BINARY" \
-    "${BINARY}_arm64" \
-    "${BINARY}_x86_64"
+if [ -f "${BINARY}_x86_64" ]; then
+  lipo -create -output "$BINARY" \
+      "${BINARY}_arm64" \
+      "${BINARY}_x86_64"
+else
+  # The Apple Command Line Tools installed on Apple Silicon may not ship the
+  # Intel Swift compatibility libraries. Keep an arm64 app usable in that
+  # environment instead of discarding the successful native build.
+  cp "${BINARY}_arm64" "$BINARY"
+fi
 
-rm "${BINARY}_arm64" "${BINARY}_x86_64"
+rm -f "${BINARY}_arm64" "${BINARY}_x86_64"
 
 echo "Verifying universal binary..."
 lipo -info "$BINARY"
@@ -75,6 +100,23 @@ cp -R Resources "$APP_DIR/Contents/"
 
 # 复制图标
 cp AppIcon.icns "$APP_DIR/Contents/Resources/"
+
+# 打包 libwebp 用于生成 WebP 浏览图（运行时 dlopen，缺失时自动回退 JPEG）
+WEBP_PREFIX=""
+if command -v brew >/dev/null 2>&1; then
+    WEBP_PREFIX="$(brew --prefix webp 2>/dev/null || true)"
+fi
+for webp_dir in "$WEBP_PREFIX/lib" "/opt/homebrew/lib" "/usr/local/lib"; do
+    if [ -f "$webp_dir/libwebp.7.dylib" ]; then
+        mkdir -p "$APP_DIR/Contents/Frameworks"
+        cp -L "$webp_dir/libwebp.7.dylib" "$APP_DIR/Contents/Frameworks/libwebp.7.dylib"
+        if [ -f "$webp_dir/libsharpyuv.0.dylib" ]; then
+            cp -L "$webp_dir/libsharpyuv.0.dylib" "$APP_DIR/Contents/Frameworks/libsharpyuv.0.dylib"
+        fi
+        install_name_tool -change @rpath/libsharpyuv.0.dylib @loader_path/libsharpyuv.0.dylib "$APP_DIR/Contents/Frameworks/libwebp.7.dylib" 2>/dev/null || true
+        break
+    fi
+done
 
 # 创建 Info.plist
 cat > "$APP_DIR/Contents/Info.plist" << EOF

@@ -21,7 +21,14 @@ let package = Package(
                 "Tests",
                 "AppDelegate.swift",
                 "MainWindowController.swift",
+                "WallpaperStudioView.swift",
+                "StudioPreviewSurface.swift",
+                "FeaturedWallpaperBrowser.swift",
+                "WebPEncoder.swift",
+                "WallpaperUploaderView.swift",
+                "wallpaper-source",
                 "AboutWindowController.swift",
+                "LucideIcon.swift",
                 "main.swift",
                 "AppIcon.icns",
                 "bg.jpg",
@@ -46,7 +53,10 @@ let package = Package(
                 "ScreenPlayer.swift",
                 "WallpaperManager.swift",
                 "ThumbnailItem.swift",
-                "ThumbnailProvider.swift"
+                "ThumbnailProvider.swift",
+                "LegacyWallpaperSelection.swift",
+                "FeaturedWallpaperCatalog.swift",
+                "FeaturedWallpaperFile.swift"
             ],
             linkerSettings: [
                 .linkedFramework("Cocoa"),

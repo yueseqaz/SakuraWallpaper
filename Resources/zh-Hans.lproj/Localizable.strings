@@ -52,6 +52,7 @@
 "ui.recursiveEnabled" = "递归扫描";
 "ui.recursiveDisabled" = "仅当前文件夹";
 "ui.madeBy" = "由 sakura 用 %@ 制作";
+"ui.madeBy.love" = "爱";
 
 // Onboarding
 "onboarding.step1.title" = "第 1 步：选择壁纸";
@@ -70,6 +71,11 @@
 "onboarding.notNow" = "暂不开启";
 
 // Menu
+"menu.edit" = "编辑";
+"menu.cut" = "剪切";
+"menu.copy" = "复制";
+"menu.paste" = "粘贴";
+"menu.selectAll" = "全选";
 "menu.open" = "打开 SakuraWallpaper";
 "menu.status" = "状态: %@";
 "menu.status.perScreen" = "分屏轮播";
@@ -107,23 +113,23 @@
 "about.title" = "关于樱花壁纸";
 "about.version" = "版本 %@";
 "about.versionAndBuild" = "版本 %@ (%@)";
-"about.systemInfo" = "桌面端 \U2022 macOS %@ \U2022 %@";
+"about.systemInfo" = "macOS %@ (%@)";
 "about.description" = "专注、轻量的 macOS 壁纸伴侣";
 "about.capabilitiesTitle" = "为每一块桌面而设计";
 "about.formatsTitle" = "支持格式";
 "about.feature.displays.title" = "多显示器";
 "about.feature.displays.detail" = "每块屏幕独立设置";
-"about.feature.rotation.title" = "文件夹轮播";
+"about.feature.rotation.title" = "壁纸轮播";
 "about.feature.rotation.detail" = "定时切换或随机播放";
 "about.feature.sync.title" = "桌面同步";
 "about.feature.sync.detail" = "保持系统壁纸一致";
 "about.feature.battery.title" = "电量感知";
 "about.feature.battery.detail" = "低电量时自动暂停";
-"about.footer" = "开源 · sakura 制作";
+"about.footer" = "由 sakura 制作";
 "about.openGitHub" = "在 GitHub 查看";
 
 "ui.syncScreens" = "联动屏幕";
-"ui.syncScreens.tooltip" = "勾选后，此屏幕将与所有已联动屏幕共享壁纸、文件夹和轮播设置。";
+"ui.syncScreens.tooltip" = "联动的显示器共享壁纸列表和轮播设置。";
 "ui.newScreenPolicy" = "新屏策略";
 "ui.newScreenPolicy.inheritSyncGroup" = "继承同步组";
 "ui.newScreenPolicy.blank" = "空白启动";
@@ -139,3 +145,124 @@
 "ui.gif" = "GIF";
 "ui.browseFolder" = "浏览当前文件夹";
 "ui.hideFolderBrowser" = "收起浏览区";
+
+// Wallpaper studio
+"studio.displays" = "显示器";
+"studio.builtInDisplay" = "内建显示器";
+"studio.oneFile" = "1 张";
+"studio.wallpaper" = "壁纸";
+"studio.preferences" = "偏好设置";
+"studio.addWallpapers" = "添加壁纸";
+"studio.wallpaperList" = "壁纸列表";
+"studio.removeFromList" = "从列表移除";
+"studio.wallpaperOptions" = "壁纸选项";
+"studio.empty" = "未设置壁纸";
+"studio.expand" = "放大预览";
+"studio.close" = "关闭";
+"studio.previewUnavailable" = "无法预览";
+"studio.fileUnavailable" = "文件不可访问";
+"studio.fit" = "壁纸显示方式";
+"studio.fill" = "填充屏幕";
+"studio.previous" = "上一张壁纸";
+"studio.pauseRotation" = "暂停轮播";
+"studio.resumeRotation" = "继续轮播";
+"studio.rotationSettings" = "轮播设置";
+"studio.rotating" = "轮播中";
+"studio.shuffling" = "随机轮播中";
+"studio.rotationPaused" = "轮播已暂停";
+"studio.playing" = "播放中";
+"studio.everyMinutes" = "每 %d 分钟";
+"studio.fileCount" = "%d 张";
+"studio.linkDisplay" = "联动此显示器";
+"studio.unlinkDisplay" = "取消联动";
+"studio.linked" = "已联动";
+"studio.launchAtLogin" = "登录时启动";
+"studio.pauseWhenInvisible" = "桌面不可见时暂停";
+"studio.syncDesktop" = "同步静态壁纸到锁屏和桌面";
+"studio.newDisplay" = "新接入的显示器";
+
+// 精选壁纸
+"featured.title" = "精选壁纸";
+"featured.all" = "全部";
+"featured.refresh" = "刷新精选壁纸";
+"featured.loading" = "正在加载精选壁纸";
+"featured.empty" = "暂无精选壁纸";
+"featured.unavailable" = "无法加载精选壁纸";
+"featured.cached" = "刷新失败，正在显示上次保存的目录。";
+"featured.download" = "下载壁纸";
+"featured.downloadItem" = "下载 %@";
+"featured.downloadLocation" = "精选壁纸下载位置";
+"featured.chooseFolder" = "选择文件夹";
+"featured.openFolder" = "打开文件夹";
+"featured.cacheTitle" = "壁纸显示缓存";
+"featured.cacheUsage" = "已用 %@ / 上限 %@";
+"featured.cacheOffUsage" = "不保存浏览显示缓存";
+"featured.cacheOff" = "不缓存";
+"featured.clearCache" = "清除缓存";
+"featured.downloading" = "正在下载壁纸…";
+"featured.saving" = "正在保存壁纸…";
+"featured.added" = "已加入壁纸列表";
+"featured.saved" = "已保存文件，未加入列表";
+"featured.apply" = "设为壁纸";
+"featured.unsupportedFile" = "壁纸文件无效或格式不受支持";
+"featured.downloadFailed" = "无法下载此壁纸";
+"featured.fileTooLarge" = "壁纸超过 256 MB 限制";
+"featured.cannotSave" = "无法保存到下载位置";
+
+// 更新
+"update.check" = "检查更新";
+"update.title" = "软件更新";
+"update.detail" = "检查 SakuraWallpaper 是否有新版本";
+"update.available" = "发现新版本";
+"update.available.message" = "有更新版本可用：%@ → %@。";
+"update.openRelease" = "查看发行版";
+"update.upToDate" = "已是最新版本";
+"update.upToDate.message" = "樱花壁纸 %@ 已经是最新版本。";
+"update.failed" = "检查更新失败";
+"update.failed.message" = "暂时无法从 GitHub 发版获取更新信息，请稍后再试。";
+
+// 壁纸上传套件
+"upload.title" = "壁纸上传套件";
+"upload.targetUnset" = "发布目标：未配置";
+"upload.target" = "发布目标：%@/%@ · 分支 %@";
+"upload.configure" = "去配置 GitHub";
+"upload.choose" = "选择壁纸…";
+"upload.clear" = "清空列表";
+"upload.publish" = "发布到 GitHub";
+"upload.publishCount" = "发布 %d 张壁纸";
+"upload.needsConfig" = "请先在偏好设置中配置 GitHub 仓库和 Token。";
+"upload.emptyTitle" = "还没有待上传的壁纸";
+"upload.emptyDetail" = "点击「选择壁纸…」添加图片或视频，可以一次选择多张。";
+"upload.titleField" = "标题";
+"upload.idField" = "ID";
+"upload.remove" = "移除";
+"upload.invalidID" = "ID 只能使用小写字母、数字和连字符，且不能重复。";
+"upload.needTitle" = "请填写标题。";
+"upload.needsTag" = "请至少选择一个标签。";
+"upload.skipped" = "已跳过不支持的文件：%@";
+"upload.uploading" = "正在准备上传…";
+"upload.uploadingItem" = "正在上传 %d/%d：%@";
+"upload.published" = "已发布 %d 张壁纸到 %@/%@";
+"upload.failed" = "上传失败：%@";
+"upload.invalidCatalog" = "目标仓库的目录文件格式无效。";
+"upload.duplicateID" = "ID 已存在：%@";
+"upload.invalidTags" = "包含目标仓库目录里不存在的标签。";
+"upload.previewFailed" = "无法生成预览图：%@";
+"upload.readFailed" = "无法读取文件：%@";
+"upload.catalogTooLarge" = "更新后的目录超过 2 MiB 限制。";
+
+// 偏好设置分栏
+"prefs.general" = "外观与语言";
+"prefs.behavior" = "启动与行为";
+"prefs.github" = "GitHub 仓库与上传";
+"prefs.githubGuide" = "1. 创建或 Fork 一个带 README 的 GitHub 仓库（空仓库首次上传会自动创建 wallpaper-source/catalog.json 默认目录）。\n2. 生成一个带 repo 权限的 Personal Access Token。\n3. 填写下方信息并保存，然后在「壁纸上传套件」中发布壁纸。";
+"prefs.owner" = "仓库所有者";
+"prefs.repo" = "仓库名称";
+"prefs.branch" = "分支";
+"prefs.token" = "Personal Access Token";
+"prefs.createRepo" = "创建仓库";
+"prefs.createToken" = "创建 Token";
+"prefs.saveConfig" = "保存配置";
+"prefs.saved" = "已保存";
+"prefs.invalidRepo" = "仓库所有者、名称或分支格式无效。";
+"prefs.linkedDisplay" = "多屏联动";
