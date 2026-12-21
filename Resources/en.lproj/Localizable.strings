@@ -115,6 +115,10 @@
 "about.versionAndBuild" = "Version %@ (%@)";
 "about.systemInfo" = "macOS %@ (%@)";
 "about.description" = "A focused wallpaper companion for macOS";
+"about.slogan" = "Sakura first.";
+"about.info" = "Application Info";
+"about.versionLabel" = "Version";
+"about.repository" = "Repository";
 "about.capabilitiesTitle" = "Designed for every desktop";
 "about.formatsTitle" = "Supported Formats";
 "about.feature.displays.title" = "Multi-display";

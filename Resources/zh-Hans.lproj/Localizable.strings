@@ -115,6 +115,10 @@
 "about.versionAndBuild" = "版本 %@ (%@)";
 "about.systemInfo" = "macOS %@ (%@)";
 "about.description" = "专注、轻量的 macOS 壁纸伴侣";
+"about.slogan" = "Sakura 至上。";
+"about.info" = "软件信息";
+"about.versionLabel" = "版本号";
+"about.repository" = "仓库链接";
 "about.capabilitiesTitle" = "为每一块桌面而设计";
 "about.formatsTitle" = "支持格式";
 "about.feature.displays.title" = "多显示器";

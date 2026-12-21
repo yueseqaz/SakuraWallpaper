@@ -146,6 +146,8 @@ struct WallpaperStudioView: View {
                     WallpaperUploaderView(model: model, uploader: model.uploaderModel())
                 case .preferences:
                     preferencesPage
+                case .about:
+                    aboutPage
                 case .display:
                     ScrollView {
                         workspace(width: stageWidth)
@@ -184,6 +186,7 @@ struct WallpaperStudioView: View {
             sidebarDestination(.uploader, icon: .folder, title: "upload.title")
             sidebarDestination(.preferences, icon: .sliders, title: "studio.preferences")
                 .keyboardShortcut(",", modifiers: .command)
+            sidebarDestination(.about, icon: .heart, title: "about.title")
         }
         .padding(.horizontal, 12)
         .padding(.top, 20)
@@ -643,6 +646,70 @@ struct WallpaperStudioView: View {
     private func cardRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         preferenceRow { content() }
             .padding(.horizontal, 14)
+    }
+
+    private var aboutPage: some View {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? version
+        let repository = URL(string: "https://github.com/yueseqaz/SakuraWallpaper")!
+        return ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 10) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 96, height: 96)
+                    Text("app.name".localized)
+                        .font(.system(size: 26, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text("about.slogan".localized)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(colors.accentText)
+                    Text("about.description".localized)
+                        .font(.system(size: StudioLayout.body))
+                        .foregroundColor(colors.muted)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 28)
+
+                preferencesCard("about.info") {
+                    cardRow {
+                        HStack(spacing: 12) {
+                            Text("about.versionLabel".localized)
+                            Spacer(minLength: 0)
+                            Text("about.versionAndBuild".localized(version, build))
+                                .font(.system(size: StudioLayout.body, design: .monospaced))
+                                .foregroundColor(colors.muted)
+                        }
+                    }
+                    cardRow {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("about.repository".localized)
+                            Text(repository.absoluteString)
+                                .font(.system(size: StudioLayout.caption, design: .monospaced))
+                                .foregroundColor(colors.muted)
+                                .textSelection(.enabled)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(repository.absoluteString)
+                            HStack {
+                                Spacer(minLength: 0)
+                                Button("about.openGitHub".localized) { NSWorkspace.shared.open(repository) }
+                                    .buttonStyle(StudioButtonStyle(colors: colors, role: .field))
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: 620)
+
+                Text("about.footer".localized)
+                    .font(.system(size: StudioLayout.caption))
+                    .foregroundColor(colors.muted)
+                    .padding(.bottom, 20)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
     }
 
     private var largePreview: some View {

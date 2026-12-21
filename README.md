@@ -2,7 +2,7 @@
 # SakuraWallpaper
 
 A lightweight video and image wallpaper application for macOS.
-Current version: `v2.1.0`
+Current version: `v2.1.1`
 
 [Chinese Documentation](README_CN.md)
 
@@ -79,7 +79,7 @@ Requirements: macOS 12.0+, Xcode Command Line Tools
 2. Click a thumbnail to apply that wallpaper. To take it out of the list without deleting the file, right-click it and choose **Remove from List**.
 3. With two or more wallpapers, use **Rotation Settings** to adjust the interval, turn on **Shuffle**, or disable rotation.
 4. Click the link icon at the right of a display row to share a wallpaper list and rotation settings.
-5. Open the **Preferences** page in the sidebar to check for software updates, set battery-saving behavior, language, cache settings, or how new displays are configured.
+5. Open the **Preferences** page in the sidebar to check for software updates, set battery-saving behavior, language, cache settings, or how new displays are configured. The **About** page shows the version, repository link, and app introduction.
 
 Existing single-wallpaper and folder configurations are migrated to a saved list when available. The list does not watch folders for new files.
 

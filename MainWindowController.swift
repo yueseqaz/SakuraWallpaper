@@ -116,7 +116,7 @@ final class WallpaperStudioModel: NSObject, ObservableObject {
     @Published private(set) var state = Snapshot()
     @Published private(set) var preferences: Preferences
     @Published private(set) var media = Media.none
-    enum Workspace { case display, featured, uploader, preferences }
+    enum Workspace { case display, featured, uploader, preferences, about }
     @Published var workspace = Workspace.display {
         didSet { updatePreview() }
     }
